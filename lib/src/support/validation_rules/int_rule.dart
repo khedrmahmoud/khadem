@@ -7,7 +7,7 @@ import '../../contracts/validation/rule.dart';
 ///
 /// Examples:
 /// - `int`
-class IntRule extends Rule {
+class IntRule extends Rule   {
   @override
   String get signature => 'int';
 
@@ -22,4 +22,6 @@ class IntRule extends Rule {
 
   @override
   String message(ValidationContext context) => 'int_validation';
+
+ 
 }

@@ -368,7 +368,7 @@ mixin HasAttributes<T> {
     if (value is String || value is num || value is bool) return value;
 
     if (value is DateTime) {
-      return value.toUtc().toIso8601String();
+      return value.toIso8601String();
     }
 
     if (value is Enum) {

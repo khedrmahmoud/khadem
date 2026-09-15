@@ -96,7 +96,7 @@ class AlphaDashRule extends Rule {
 /// - `starts_with:Mr,Ms,Dr`
 class StartsWithRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'starts_with';
+  String get signature => 'starts_with:prefix1,prefix2,...';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -126,7 +126,7 @@ class StartsWithRule extends Rule implements RuleMessageParametersProvider {
 /// - `ends_with:.jpg,.png,.webp`
 class EndsWithRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'ends_with';
+  String get signature => 'ends_with:suffix1,suffix2,...';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -224,9 +224,9 @@ class PasswordRule extends Rule {
 ///
 /// Examples:
 /// - `digits:10`
-class DigitsRule extends Rule {
+class DigitsRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'digits';
+  String get signature => 'digits:length';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -247,6 +247,13 @@ class DigitsRule extends Rule {
 
   @override
   String message(ValidationContext context) => 'digits_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    if (args.isEmpty) return const {};
+    return {'length': args[0]};
+  }
 }
 
 /// Validates that the field is numeric and its length is between [min] and [max].
@@ -255,9 +262,9 @@ class DigitsRule extends Rule {
 ///
 /// Examples:
 /// - `digits_between:6,12`
-class DigitsBetweenRule extends Rule {
+class DigitsBetweenRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'digits_between';
+  String get signature => 'digits_between:min,max';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -278,4 +285,11 @@ class DigitsBetweenRule extends Rule {
 
   @override
   String message(ValidationContext context) => 'digits_between_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    if (args.length < 2) return const {};
+    return {'min': args[0], 'max': args[1]};
+  }
 }

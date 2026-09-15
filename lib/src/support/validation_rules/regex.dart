@@ -14,7 +14,7 @@ class RegexRule extends Rule {
   RegexRule([this._pattern]);
 
   @override
-  String get signature => 'regex';
+  String get signature => 'regex:pattern';
 
   @override
   FutureOr<bool> passes(ValidationContext context) async {

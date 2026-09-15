@@ -134,6 +134,7 @@ class SometimesRule extends Rule {
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
+    // Sometimes rule always passes validation.
     return true;
   }
 
@@ -183,7 +184,7 @@ class ProhibitedRule extends Rule {
 /// - `prohibited_if:is_admin,true`
 class ProhibitedIfRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'prohibited_if';
+  String get signature => 'prohibited_if:otherField,value';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -230,7 +231,7 @@ class ProhibitedIfRule extends Rule implements RuleMessageParametersProvider {
 /// - `required_if:country,EG`
 class RequiredIfRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'required_if';
+  String get signature => 'required_if:otherField,value';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {

@@ -40,9 +40,9 @@ class DateRule extends Rule {
 ///
 /// Examples:
 /// - `date_format:Y-m-d`
-class DateFormatRule extends Rule {
+class DateFormatRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'date_format';
+  String get signature => 'date_format:format';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -75,6 +75,13 @@ class DateFormatRule extends Rule {
 
   @override
   String message(ValidationContext context) => 'date_format_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    if (args.isEmpty) return const {};
+    return {'format': args[0]};
+  }
 }
 
 /// Validates that the date is before a given date.
@@ -89,9 +96,9 @@ class DateFormatRule extends Rule {
 /// Examples:
 /// - `before:today`
 /// - `before:start_date`
-class BeforeRule extends Rule {
+class BeforeRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'before';
+  String get signature => 'before:dateOrField';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -133,6 +140,13 @@ class BeforeRule extends Rule {
 
   @override
   String message(ValidationContext context) => 'before_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    if (args.isEmpty) return const {};
+    return {'date': args[0]};
+  }
 }
 
 /// Validates that the date is after a given date.
@@ -147,9 +161,9 @@ class BeforeRule extends Rule {
 /// Examples:
 /// - `after:today`
 /// - `after:start_date`
-class AfterRule extends Rule {
+class AfterRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'after';
+  String get signature => 'after:dateOrField';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -191,4 +205,11 @@ class AfterRule extends Rule {
 
   @override
   String message(ValidationContext context) => 'after_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    if (args.isEmpty) return const {};
+    return {'date': args[0]};
+  }
 }

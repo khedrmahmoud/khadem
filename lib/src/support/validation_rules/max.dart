@@ -18,7 +18,7 @@ class MaxRule extends Rule implements RuleMessageParametersProvider {
   MaxRule([this._max]);
 
   @override
-  String get signature => 'max';
+  String get signature => 'max:value';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {

@@ -303,7 +303,7 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
   @override
   Future<int> insert(Map<String, dynamic> values) async {
     final sql = grammar.compileInsert(_getQueryComponents(), values);
-    final bindings = values.values.toList();
+    final bindings = values.values.map(_castForDb).toList();
     final result = await connection.execute(sql, bindings);
     return result.insertId ?? 0;
   }
@@ -941,7 +941,8 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
   Future<List<int>> insertMany(List<Map<String, dynamic>> values) async {
     if (values.isEmpty) return [];
     final sql = grammar.compileInsertMany(_getQueryComponents(), values);
-    final bindings = values.expand((e) => e.values).toList();
+    final bindings =
+        values.expand((e) => e.values.map(_castForDb)).toList();
     final response = await connection.execute(sql, bindings);
     final startId = response.insertId ?? 0;
     return List.generate(values.length, (i) => startId + i);
@@ -1642,4 +1643,18 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
   @override
   QueryBuilderInterface<T> orWhereNotLike(String column, String pattern) =>
       orWhere(column, 'NOT LIKE', pattern);
+
+  /// Casts a Dart value to a MySQL-compatible representation.
+  dynamic _castForDb(dynamic value) {
+    if (value == null) return null;
+    if (value is DateTime) {
+      return value
+          .toUtc()
+          .toIso8601String()
+          .replaceAll('T', ' ')
+          .substring(0, 19);
+    }
+    if (value is bool) return value ? 1 : 0;
+    return value;
+  }
 }

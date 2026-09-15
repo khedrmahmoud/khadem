@@ -92,6 +92,8 @@ class ImageRule extends Rule {
       'image/bmp',
       'image/webp',
       'image/svg+xml',
+      'image/tiff',
+      'image/x-icon',
     ];
 
     if (value is UploadedFile) {
@@ -129,7 +131,7 @@ class MimesRule extends Rule implements RuleMessageParametersProvider {
   MimesRule([this._types]);
 
   @override
-  String get signature => 'mimes';
+  String get signature => 'mimes:type1,type2,...';
 
   @override
   FutureOr<bool> passes(ValidationContext context) async {
@@ -231,9 +233,9 @@ class MimesRule extends Rule implements RuleMessageParametersProvider {
 ///
 /// Examples:
 /// - `max_file_size:2048`
-class MaxFileSizeRule extends Rule {
+class MaxFileSizeRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'max_file_size';
+  String get signature => 'max_file_size:kilobytes';
 
   @override
   FutureOr<bool> passes(ValidationContext context) async {
@@ -241,28 +243,27 @@ class MaxFileSizeRule extends Rule {
     final args = context.parameters;
     if (value == null || args.isEmpty) return false;
 
-    if (!await FileRule().passes(context)) return false;
-
     final maxKB = int.tryParse(args[0]);
     if (maxKB == null) return false;
     final maxBytes = maxKB * 1024;
 
     if (value is UploadedFile) {
       return value.size <= maxBytes;
-    }
-    if (value is List<UploadedFile>) {
+    } else if (value is List<UploadedFile>) {
       return value.every((file) => file.size <= maxBytes);
+    } else {
+      return false;
     }
-    return true;
   }
 
   @override
-  String message(ValidationContext context) {
-    final value = context.value;
-    if (value is List<UploadedFile> && value.length > 1) {
-      return 'files_too_large_validation';
-    }
-    return 'file_too_large_validation';
+  String message(ValidationContext context) => 'max_file_size_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    final maxKB = int.tryParse(args.isNotEmpty ? args[0] : '') ?? 0;
+    return {'max': maxKB};
   }
 }
 
@@ -272,9 +273,9 @@ class MaxFileSizeRule extends Rule {
 ///
 /// Examples:
 /// - `min_file_size:10`
-class MinFileSizeRule extends Rule {
+class MinFileSizeRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'min_file_size';
+  String get signature => 'min_file_size:kilobytes';
 
   @override
   FutureOr<bool> passes(ValidationContext context) async {
@@ -298,12 +299,13 @@ class MinFileSizeRule extends Rule {
   }
 
   @override
-  String message(ValidationContext context) {
-    final value = context.value;
-    if (value is List<UploadedFile> && value.length > 1) {
-      return 'files_too_small_validation';
-    }
-    return 'file_too_small_validation';
+  String message(ValidationContext context) => 'min_file_size_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    final minKB = int.tryParse(args.isNotEmpty ? args[0] : '') ?? 0;
+    return {'min': minKB};
   }
 }
 
