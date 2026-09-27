@@ -77,6 +77,9 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
 
   @override
   QueryBuilderInterface<T> selectRaw(String sql, [List bindings = const []]) {
+    if (_columns.length == 1 && _columns.first == '*') {
+      _columns.clear();
+    }
     _columns.add({'type': 'Raw', 'sql': sql});
     _selectBindings.addAll(bindings);
     return this;

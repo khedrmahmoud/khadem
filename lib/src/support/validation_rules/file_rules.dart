@@ -27,21 +27,24 @@ class FileRule extends Rule {
   }
 
   /// Checks if the filename is safe.
-  bool _isFilenameSafe(String filename) {
-    // 1. Block null bytes
+  bool _isFilenameSafe(String rawFilename) {
+    // 1. Strip any path components if still present
+    final filename = rawFilename.split(RegExp(r'[/\\]')).last.trim();
+    if (filename.isEmpty) return false;
+
+    // 2. Block null bytes
     if (filename.contains('\u0000')) return false;
 
-    // 2. Block directory traversal
+    // 3. Block directory traversal
     if (filename.contains('..')) return false;
 
-    // 3. Block ridiculously long filenames (255 chars is standard max)
+    // 4. Block ridiculously long filenames (255 chars is standard max)
     if (filename.length > 255) return false;
 
-    // 4. Validate characters (allow alphanumeric, dot, dash, underscore, space, parenthesis)
-    // Strict mode: r'^[a-zA-Z0-9._\-\(\) ]+$'
-    // We'll be reasonably strict to prevent shell injection or weirdness.
-    final safeRegex = RegExp(r'^[a-zA-Z0-9._\-\(\) ]+$');
-    return safeRegex.hasMatch(filename);
+    // 5. Block illegal filesystem/shell characters and control characters
+    // Disallows: \x00-\x1f, \x7f, <, >, :, ", /, \, |, ?, *
+    final illegalChars = RegExp(r'[\x00-\x1f\x7f<>:"/\\|?*]');
+    return !illegalChars.hasMatch(filename);
   }
 
   // Override passes to include filename check
@@ -110,7 +113,20 @@ class ImageRule extends Rule {
 
   Future<bool> _isImage(UploadedFile file, List<String> allowedMimes) async {
     final mimeType = await _sniffMimeType(file);
-    return mimeType != null && allowedMimes.contains(mimeType);
+    if (mimeType != null && allowedMimes.contains(mimeType)) {
+      return true;
+    }
+    // Fallback if magic bytes couldn't identify it (e.g. SVG or format variants)
+    if (file.contentType != null &&
+        allowedMimes.contains(file.contentType!.toLowerCase())) {
+      return true;
+    }
+    final cleanName = file.filename.split(RegExp(r'[/\\]')).last;
+    final extMime = lookupMimeType(cleanName);
+    if (extMime != null && allowedMimes.contains(extMime)) {
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -317,21 +333,19 @@ Future<String?> _sniffMimeType(UploadedFile file) async {
     List<int> headerBytes;
 
     if (file.isDiskBased && file.tempPath != null) {
-      // Read first 12 bytes from disk
+      // Read first 64 bytes from disk
       final f = File(file.tempPath!);
       if (!await f.exists()) return null;
-      headerBytes = await f.openRead(0, 12).first;
+      headerBytes = await f.openRead(0, 64).first;
     } else {
       // Memory based - take from data
       final data = file.data;
       if (data.isEmpty) return null;
-      headerBytes = data.take(12).toList();
+      headerBytes = data.take(64).toList();
     }
 
-    // Sniff using mime package
-    // We pass the filename to help disambiguate (e.g. valid XML could be svg or xml)
-    // But header bytes take precedence.
-    return lookupMimeType(file.filename, headerBytes: headerBytes);
+    final cleanName = file.filename.split(RegExp(r'[/\\]')).last;
+    return lookupMimeType(cleanName, headerBytes: headerBytes);
   } catch (e) {
     return null;
   }
