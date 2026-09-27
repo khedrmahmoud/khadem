@@ -30,4 +30,9 @@ class DatabaseIdentifier {
   static String quoteMySqlIdentifier(String identifier) {
     return '`${identifier.replaceAll('`', '``')}`';
   }
+
+  /// Escapes or sanitizes an SQL table or column identifier.
+  static String escapeIdentifier(String identifier) {
+    return identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_$]'), '');
+  }
 }
