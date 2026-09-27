@@ -78,13 +78,18 @@ docs: update CLI usage examples
 
 ## 🔄 Submitting Changes
 
+For detailed branching rules, commit standards, and branch cleanup commands, see our [Git Workflow Guide](GIT_WORKFLOW.md).
+
 ### 1. Choose or Create an Issue
 - Check [existing issues](https://github.com/khedrmahmoud/khadem/issues) for your idea
 - Create a new issue if none exists
 - Discuss major changes before implementing
 
 ### 2. Create a Branch
+Always branch off the latest `dev`:
 ```bash
+git checkout dev
+git pull --rebase origin dev
 git checkout -b feature/your-feature-name
 # or
 git checkout -b fix/issue-number-description
@@ -92,23 +97,24 @@ git checkout -b fix/issue-number-description
 
 ### 3. Make Your Changes
 - Write clean, tested code
-- Follow the code standards above
+- Follow Conventional Commits (e.g. `feat(http): ...`, `fix(query): ...`)
 - Keep changes focused and atomic
 
-### 4. Test Your Changes
+### 4. Test Your Changes Locally
 ```bash
+# Format code
+dart format .
+
+# Run static analysis
+dart analyze --fatal-infos
+
 # Run tests
 dart test
-
-# Run analysis
-dart analyze
-
-# Manual testing if applicable
 ```
 
 ### 5. Submit a Pull Request
-- Push your branch to your fork
-- Create a Pull Request against the `main` branch
+- Push your branch to your fork / origin
+- Create a Pull Request against the **`dev`** branch (production releases are cut from `dev` to `main`)
 - Fill out the PR template completely
 - Link to any related issues
 - Request review from maintainers
