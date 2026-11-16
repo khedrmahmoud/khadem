@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import '../../../contracts/queue/middleware/index.dart';
 import '../../../contracts/queue/queue_driver.dart';
@@ -96,6 +97,18 @@ abstract class BaseQueueDriver implements QueueDriver {
   final QueueMiddlewarePipeline? middleware;
 
   int _jobIdCounter = 0;
+  final StreamController<void> _pushStreamController =
+      StreamController<void>.broadcast();
+
+  /// Stream that emits whenever a job is pushed to this driver.
+  Stream<void> get onJobPushed => _pushStreamController.stream;
+
+  /// Notify active queue workers that a job has arrived (instant reactive wake-up).
+  void notifyJobPushed() {
+    if (!_pushStreamController.isClosed && _pushStreamController.hasListener) {
+      _pushStreamController.add(null);
+    }
+  }
 
   BaseQueueDriver({
     required this.config,
@@ -120,7 +133,7 @@ abstract class BaseQueueDriver implements QueueDriver {
     );
   }
 
-  /// Execute job with full lifecycle
+  /// Execute job with full lifecycle, optional isolate offloading, and timeouts.
   Future<void> executeJob(JobContext context) async {
     final startTime = DateTime.now();
 
@@ -148,10 +161,20 @@ abstract class BaseQueueDriver implements QueueDriver {
       } else {
         // Apply timeout if configured
         final timeout = context.job.timeout ?? config.defaultJobTimeout;
+
+        Future<void> runJob() async {
+          if (context.job.runInIsolate) {
+            // Offload CPU-heavy computation to a separate Dart Isolate
+            await Isolate.run(() => context.job.handle());
+          } else {
+            await context.job.handle();
+          }
+        }
+
         if (timeout != null) {
-          await context.job.handle().timeout(timeout);
+          await runJob().timeout(timeout);
         } else {
-          await context.job.handle();
+          await runJob();
         }
       }
 
@@ -279,5 +302,7 @@ abstract class BaseQueueDriver implements QueueDriver {
   Future<void> clear();
 
   /// Dispose resources
-  Future<void> dispose() async {}
+  Future<void> dispose() async {
+    await _pushStreamController.close();
+  }
 }

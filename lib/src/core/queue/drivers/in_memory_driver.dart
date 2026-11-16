@@ -57,19 +57,21 @@ class InMemoryDriver extends BaseQueueDriver {
     }
 
     _queue.add(context);
+    notifyJobPushed();
   }
 
   @override
-  Future<void> process() async {
+  Future<bool> process() async {
     // Find next ready job
     final readyJob = _findNextReadyJob();
-    if (readyJob == null) return;
+    if (readyJob == null) return false;
 
     // Mark as processing
     _processingJobs.add(readyJob.id);
 
     try {
       await executeJob(readyJob);
+      return true;
     } finally {
       // Remove from processing set
       _processingJobs.remove(readyJob.id);
