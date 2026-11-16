@@ -104,21 +104,27 @@ class TableDiff {
 
     // 2. Check type change
     final expType = _normalizeType(expected.type, expected.lengthValue);
-    final actType = _normalizeType(actual.type, null);
+    final actType = _normalizeType(actual.type, _typeLength(actual.type));
 
     if (_isIntegerType(expType) && _isIntegerType(actType)) {
       // Both are integer types (e.g. SQLite INT/INTEGER vs BIGINT/INCREMENTS)
-    } else if (expType.isNotEmpty && actType.isNotEmpty && expType != actType) {
-      return true;
+    } else if (expType.isNotEmpty && actType.isNotEmpty) {
+      final expBase = _baseType(expType);
+      final actBase = _baseType(actType);
+      if (expBase != actBase) {
+        return true;
+      }
+      final expLen = _typeLength(expType);
+      final actLen = _typeLength(actType);
+      if (expLen != null && actLen != null && expLen != actLen) {
+        return true;
+      }
     }
 
     // 3. Check default value if explicitly set
     if (expected.defaultValue != null) {
-      final expDef = expected.defaultValue.toString().trim().toLowerCase();
-      final actDef = (actual.defaultValue ?? '')
-          .toString()
-          .trim()
-          .toLowerCase();
+      final expDef = _normalizeDefault(expected.defaultValue);
+      final actDef = _normalizeDefault(actual.defaultValue);
       if (actDef.isNotEmpty && actDef != expDef) {
         return true;
       }
@@ -127,8 +133,34 @@ class TableDiff {
     return false;
   }
 
+  static String _normalizeDefault(Object? value) {
+    if (value == null) return '';
+    final text = value.toString().trim().toLowerCase();
+    if (text == 'true') return '1';
+    if (text == 'false') return '0';
+    return text;
+  }
+
   static bool _isIntegerType(String type) {
     return type == 'INT' || type == 'BIGINT';
+  }
+
+  static int? _typeLength(String type) {
+    final match = RegExp(r'\((\d+)').firstMatch(type);
+    if (match == null) return null;
+    return int.tryParse(match.group(1)!);
+  }
+
+  static String _baseType(String type) {
+    var base = type;
+    final paren = base.indexOf('(');
+    if (paren != -1) base = base.substring(0, paren);
+    base = base.trim();
+    const unsigned = ' UNSIGNED';
+    if (base.toUpperCase().endsWith(unsigned)) {
+      base = base.substring(0, base.length - unsigned.length).trim();
+    }
+    return base;
   }
 
   static String _normalizeType(String type, int? length) {

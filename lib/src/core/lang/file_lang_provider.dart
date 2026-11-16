@@ -133,6 +133,9 @@ class FileLangProvider implements LangProvider {
   @override
   void setFallbackLocale(String locale) {
     _fallbackLocale = locale;
+    if (!_loadedLocales.contains(locale)) {
+      _loadLocale(locale);
+    }
   }
 
   @override
@@ -281,7 +284,22 @@ class FileLangProvider implements LangProvider {
 
   /// Gets a translation from the internal map.
   String? _getTranslation(String key, String locale, String namespace) {
-    return _translations[locale]?[namespace]?[key];
+    if (!_loadedLocales.contains(locale)) {
+      _loadLocale(locale);
+    }
+    final val = _translations[locale]?[namespace]?[key];
+    if (val != null) return val;
+
+    final baseLocale =
+        locale.split(RegExp(r'[-_,;]')).first.trim().toLowerCase();
+    if (baseLocale.isNotEmpty && baseLocale != locale) {
+      if (!_loadedLocales.contains(baseLocale)) {
+        _loadLocale(baseLocale);
+      }
+      return _translations[baseLocale]?[namespace]?[key];
+    }
+
+    return null;
   }
 
   /// Replaces parameters in the message using :param syntax and custom replacers.

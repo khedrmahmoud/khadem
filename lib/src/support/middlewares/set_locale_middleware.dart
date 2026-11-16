@@ -8,9 +8,21 @@ class SetLocaleMiddleware implements Middleware {
   MiddlewareHandler get handler =>
       (Request req, ResponseContract res, NextFunction next) async {
         try {
-          final lang = req.headers.get('accept-language');
-          if (lang == null) return await next();
-          Lang.setRequestLocale(lang);
+          final rawLang = req.headers.get('accept-language');
+          if (rawLang != null && rawLang.trim().isNotEmpty) {
+            final primary = rawLang
+                .split(',')
+                .first
+                .split(';')
+                .first
+                .split('-')
+                .first
+                .trim()
+                .toLowerCase();
+            if (RegExp(r'^[a-z]{2,3}$').hasMatch(primary)) {
+              Lang.setRequestLocale(primary);
+            }
+          }
           await next();
         } catch (e) {
           await next();
