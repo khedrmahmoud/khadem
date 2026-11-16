@@ -167,6 +167,25 @@ void main() {
 
         expect(Lang.getField('nonexistent'), equals('nonexistent'));
       });
+
+      test(
+        'should translate nested and array field labels with fallback to leaf',
+        () {
+          provider.loadNamespace('fields', 'en', {
+            'name': 'Name',
+            'groups.name': 'Group Name',
+            'start_time': 'Start Time',
+          });
+          provider.setLocale('en');
+
+          expect(Lang.getField('groups.name'), equals('Group Name'));
+          expect(Lang.getField('groups.0.name'), equals('Group Name'));
+          expect(
+            Lang.getField('schedule_days.0.start_time'),
+            equals('Start Time'),
+          );
+        },
+      );
     });
 
     group('Locale Management', () {
