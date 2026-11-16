@@ -33,17 +33,25 @@ class QueueServiceProvider extends ServiceProvider {
     container.resolve<Logger>().info(
       '✅ Queue system initialized (${queue.defaultDriverName})',
     );
-    if (config.get<bool?>('queue.auto_start') ?? false) {
+    final autoStart = config.get<bool?>('queue.auto_start') ?? false;
+    if (autoStart) {
+      final concurrency = config.get<int?>('queue.concurrency') ?? 4;
+      final runInBackground =
+          config.get<bool?>('queue.run_in_background') ?? true;
       queue.startWorker(
         maxJobs: config.get<int?>('queue.max_jobs'),
         delay: Duration(seconds: config.get<int?>('queue.delay') ?? 1),
         timeout: config.get<int?>('queue.timeout') == null
             ? null
             : Duration(seconds: config.get<int?>('queue.timeout')!),
-        runInBackground: config.get<bool?>('queue.run_in_background') ?? false,
+        runInBackground: runInBackground,
+        concurrency: concurrency,
         onError: (error, stack) {
           container.resolve<Logger>().error(error, stackTrace: stack);
         },
+      );
+      container.resolve<Logger>().info(
+        '🚀 In-process reactive Queue Worker auto-started (concurrency: $concurrency)',
       );
     }
   }
