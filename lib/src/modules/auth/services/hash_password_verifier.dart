@@ -19,9 +19,7 @@ class HashPasswordVerifier implements PasswordVerifier {
 
   @override
   bool needsRehash(String hash) {
-    // Basic implementation - could be enhanced based on hash algorithm
-    // For now, we'll assume rehashing is needed for very old/short hashes
-    return hash.length < 60; // bcrypt hashes are typically 60 characters
+    return HashHelper.needsRehash(hash);
   }
 
   /// Validates password strength
