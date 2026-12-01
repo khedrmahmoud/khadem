@@ -1,0 +1,26 @@
+name: Release Tag Verification
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  verify-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate SemVer tag matches pubspec.yaml
+        run: |
+          TAG_NAME="${GITHUB_REF#refs/tags/}"
+          if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "Invalid tag format: $TAG_NAME. Expected vX.Y.Z or vX.Y.Z-(alpha|beta|rc).N"
+            exit 1
+          fi
+          PUBSPEC_VERSION=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | tr -d '"'\''')
+          if [[ "v${PUBSPEC_VERSION}" != "$TAG_NAME" ]]; then
+            echo "Tag ($TAG_NAME) does not match pubspec.yaml version (v${PUBSPEC_VERSION})"
+            exit 1
+          fi
+          echo "Tag $TAG_NAME verified against pubspec.yaml ($PUBSPEC_VERSION)."

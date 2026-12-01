@@ -2,12 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, dev, 'release/**', 'hotfix/**' ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, dev, 'release/**', 'hotfix/**' ]
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
 
     steps:
@@ -16,7 +16,7 @@ jobs:
       - name: Setup Dart
         uses: dart-lang/setup-dart@v1
         with:
-          sdk: '3.8.0' # Testing against the minimum supported version specified in pubspec.yaml
+          sdk: '3.8.0'
 
       - name: Install dependencies
         run: dart pub get
@@ -29,3 +29,7 @@ jobs:
 
       - name: Run tests
         run: dart test
+
+      - name: Dry-run pub publish check
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
+        run: dart pub publish --dry-run
