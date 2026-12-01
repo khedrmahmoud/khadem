@@ -9,6 +9,7 @@ import 'request_metadata.dart';
 import 'request_params.dart';
 import 'request_session.dart';
 import 'request_validator.dart';
+import 'trusted_proxy.dart';
 import 'uploaded_file.dart';
 
 /// Represents an HTTP request within the Khadem framework.
@@ -107,8 +108,15 @@ class Request {
   /// Gets all query parameter keys.
   Iterable<String> get queryKeys => _metadata.queryKeys;
 
-  /// Client IP address (handles proxies)
+  /// Client IP address (resolves trusted proxy headers when configured)
   String get ip => _metadata.ip;
+
+  /// Direct TCP peer IP address without proxy header resolution
+  String get remoteIp => _metadata.remoteIp;
+
+  /// Applies [config] to resolve trusted proxy headers for this request
+  void applyTrustedProxy(TrustedProxyConfig config) =>
+      _metadata.applyTrustedProxy(config);
 
   /// Request port
   int? get port => _metadata.port;
