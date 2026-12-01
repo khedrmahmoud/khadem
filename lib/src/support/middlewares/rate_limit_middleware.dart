@@ -1,35 +1,76 @@
 import '../../contracts/http/middleware_contract.dart';
+import '../../core/http/request/request.dart';
 
-/// A middleware that limits the number of requests from a single IP address
-/// within a specified time window.
+/// Function that extracts a rate-limiting key (e.g. IP or user ID) from [req].
+typedef RateLimitKeyExtractor = String Function(Request req);
+
+/// Predicate that returns `true` to bypass rate limiting for [req].
+typedef RateLimitSkipPredicate = bool Function(Request req);
+
+/// A middleware that limits the number of requests per key (defaults to client
+/// IP) within a specified sliding time window.
+///
+/// Includes bounded memory tracking ([maxTrackedKeys]) to protect against
+/// memory-exhaustion attacks under distributed IP spoofing.
 class RateLimitMiddleware implements Middleware {
+  /// Maximum requests allowed per [window].
   final int maxRequests;
+
+  /// Sliding window duration.
   final Duration window;
+
+  /// Maximum distinct keys retained in memory before evicting oldest entries.
+  final int maxTrackedKeys;
+
+  /// Optional custom key extractor (defaults to `req.ip`).
+  final RateLimitKeyExtractor? keyExtractor;
+
+  /// Optional predicate to skip rate limiting for specific requests.
+  final RateLimitSkipPredicate? skip;
+
   final _RateLimitStore _store;
 
+  /// Creates a [RateLimitMiddleware].
   RateLimitMiddleware({
     this.maxRequests = 60,
     this.window = const Duration(minutes: 1),
-  }) : _store = _RateLimitStore(window);
+    this.maxTrackedKeys = 10000,
+    this.keyExtractor,
+    this.skip,
+  }) : _store = _RateLimitStore(window, maxTrackedKeys: maxTrackedKeys);
 
   @override
   MiddlewareHandler get handler => (req, res, next) async {
-    final ip = req.ip;
+    if (skip != null && skip!(req)) {
+      await next();
+      return;
+    }
 
-    if (_store.isRateLimited(ip, maxRequests)) {
+    final key = keyExtractor != null ? keyExtractor!(req) : req.ip;
+
+    if (_store.isRateLimited(key, maxRequests)) {
+      final retryAfterSeconds = _store
+          .getRetryAfter(key)
+          .inSeconds
+          .clamp(1, window.inSeconds);
+      res.header('Retry-After', retryAfterSeconds.toString());
+      res.header('X-RateLimit-Limit', maxRequests.toString());
+      res.header('X-RateLimit-Remaining', '0');
       res.status(429).sendJson({
         'error': 'Too Many Requests',
         'message': 'You have exceeded the rate limit.',
-        'retry_after': _store.getRetryAfter(ip).inSeconds,
+        'retry_after': retryAfterSeconds,
       });
       return;
     }
 
-    _store.increment(ip);
+    _store.increment(key);
 
-    // Add rate limit headers
-    final remaining = maxRequests - _store.getRequestCount(ip);
-    final reset = _store.getResetTime(ip).millisecondsSinceEpoch ~/ 1000;
+    final remaining = (maxRequests - _store.getRequestCount(key)).clamp(
+      0,
+      maxRequests,
+    );
+    final reset = _store.getResetTime(key).millisecondsSinceEpoch ~/ 1000;
 
     res.header('X-RateLimit-Limit', maxRequests.toString());
     res.header('X-RateLimit-Remaining', remaining.toString());
@@ -39,7 +80,7 @@ class RateLimitMiddleware implements Middleware {
   };
 
   @override
-  String get name => "RateLimit";
+  String get name => 'RateLimit';
 
   @override
   MiddlewarePriority get priority => MiddlewarePriority.global;
@@ -47,68 +88,75 @@ class RateLimitMiddleware implements Middleware {
 
 class _RateLimitStore {
   final Duration window;
+  final int maxTrackedKeys;
   final Map<String, List<DateTime>> _requests = {};
-
-  // Cleanup timer
   DateTime _lastCleanup = DateTime.now();
 
-  _RateLimitStore(this.window);
+  _RateLimitStore(this.window, {this.maxTrackedKeys = 10000});
 
-  bool isRateLimited(String ip, int maxRequests) {
+  bool isRateLimited(String key, int maxRequests) {
     _cleanupIfNeeded();
 
-    if (!_requests.containsKey(ip)) {
+    final timestamps = _requests[key];
+    if (timestamps == null) {
       return false;
     }
 
-    final now = DateTime.now();
-    final windowStart = now.subtract(window);
-
-    // Filter out old requests
-    _requests[ip] = _requests[ip]!
+    final windowStart = DateTime.now().subtract(window);
+    final valid = timestamps
         .where((time) => time.isAfter(windowStart))
         .toList();
 
-    return _requests[ip]!.length >= maxRequests;
-  }
-
-  void increment(String ip) {
-    if (!_requests.containsKey(ip)) {
-      _requests[ip] = [];
+    if (valid.isEmpty) {
+      _requests.remove(key);
+      return false;
     }
-    _requests[ip]!.add(DateTime.now());
+
+    _requests[key] = valid;
+    return valid.length >= maxRequests;
   }
 
-  int getRequestCount(String ip) {
-    if (!_requests.containsKey(ip)) return 0;
-    return _requests[ip]!.length;
+  void increment(String key) {
+    if (!_requests.containsKey(key)) {
+      if (_requests.length >= maxTrackedKeys && _requests.isNotEmpty) {
+        _evictOldest();
+      }
+      _requests[key] = [];
+    }
+    _requests[key]!.add(DateTime.now());
   }
 
-  DateTime getResetTime(String ip) {
-    if (!_requests.containsKey(ip) || _requests[ip]!.isEmpty) {
+  int getRequestCount(String key) {
+    return _requests[key]?.length ?? 0;
+  }
+
+  DateTime getResetTime(String key) {
+    final timestamps = _requests[key];
+    if (timestamps == null || timestamps.isEmpty) {
       return DateTime.now().add(window);
     }
-    // The window resets when the oldest request expires
-    return _requests[ip]!.first.add(window);
+    return timestamps.first.add(window);
   }
 
-  Duration getRetryAfter(String ip) {
-    final resetTime = getResetTime(ip);
-    return resetTime.difference(DateTime.now());
+  Duration getRetryAfter(String key) {
+    final diff = getResetTime(key).difference(DateTime.now());
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  void _evictOldest() {
+    if (_requests.isEmpty) {
+      return;
+    }
+    _requests.remove(_requests.keys.first);
   }
 
   void _cleanupIfNeeded() {
     final now = DateTime.now();
-    // Run cleanup every minute
     if (now.difference(_lastCleanup).inMinutes >= 1) {
       final windowStart = now.subtract(window);
       _requests.removeWhere((key, times) {
-        final validTimes = times
-            .where((time) => time.isAfter(windowStart))
-            .toList();
-        if (validTimes.isEmpty) return true;
-        _requests[key] = validTimes;
-        return false;
+        times.removeWhere((time) => !time.isAfter(windowStart));
+        return times.isEmpty;
       });
       _lastCleanup = now;
     }
