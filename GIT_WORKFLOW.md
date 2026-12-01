@@ -24,24 +24,29 @@ dev ──────●───────●─────────●�
 
 | Branch | Purpose | Protected | Pull Request Target |
 | :--- | :--- | :---: | :--- |
-| `main` | Production releases, pub.dev releases, version tags (`vX.Y.Z`). | **Yes** | Releases only (from `dev`). |
-| `dev` | Active development, feature integration, CI testing. | **Yes** | Daily PRs from topic branches. |
+| `main` | Production releases, pub.dev releases, version tags (`vX.Y.Z`). | **Yes** | Releases (`release/*`) and hotfixes (`hotfix/*`) only. |
+| `dev` | Active development, feature integration, CI testing. | **Yes** | Topic branches (`feature/*`, `fix/*`, etc.) and back-merges from `main`. |
+| `release/vX.Y.Z` | Release stabilization & QA freeze (no new features). | **Yes** | Bug/doc fixes during release prep. |
+| `hotfix/vX.Y.Z` | Urgent production/security patches branched off `main`. | **Yes** | Critical fixes only; must back-merge to `dev`. |
 
 ---
 
 ## 🌿 Branch Naming Conventions
 
-All topic branches must branch off the latest `dev` and follow standard prefixes:
+All topic branches must use lowercase kebab-case (`^[a-z0-9-]+$`) and branch off the latest `dev` (except `hotfix/*`, which branches off `main`):
 
-| Prefix | Usage | Example |
-| :--- | :--- | :--- |
-| `feature/` | New functionality or API additions | `feature/websocket-broadcast` |
-| `fix/` | Bug fixes or issue resolutions | `fix/query-builder-bindings` |
-| `security/` | Security patches & vulnerability hardening | `security/mime-type-sniffing` |
-| `perf/` | Performance optimizations | `perf/route-lookup-cache` |
-| `refactor/` | Code structure improvements without API change | `refactor/http-pipeline` |
-| `docs/` | Documentation improvements | `docs/validation-guide` |
-| `chore/` | Maintenance, dependencies, release preparation | `chore/release-v2.2.0` |
+| Prefix | Usage | Base Branch | Example |
+| :--- | :--- | :--- | :--- |
+| `feature/` | New functionality or API additions | `dev` | `feature/websocket-broadcast` |
+| `fix/` | Bug fixes or issue resolutions | `dev` | `fix/query-builder-bindings` |
+| `security/` | Security patches & vulnerability hardening | `dev` / `main` | `security/mime-type-sniffing` |
+| `perf/` | Performance optimizations | `dev` | `perf/route-lookup-cache` |
+| `refactor/` | Code structure improvements without API change | `dev` | `refactor/http-pipeline` |
+| `docs/` | Documentation improvements | `dev` | `docs/validation-guide` |
+| `test/` | Test suite additions or improvements | `dev` | `test/orm-eager-loading` |
+| `chore/` | Maintenance, dependencies, tooling | `dev` | `chore/update-lints` |
+| `release/` | Release stabilization & version bump | `dev` | `release/v2.2.0` |
+| `hotfix/` | Urgent production patch | `main` | `hotfix/v2.1.1` |
 
 ---
 
