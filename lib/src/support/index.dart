@@ -127,6 +127,10 @@ export 'middlewares/cache_middleware.dart';
 // ========================
 export 'middlewares/cors_middleware.dart';
 // ========================
+// 📦 Csrf_middleware.dart
+// ========================
+export 'middlewares/csrf_middleware.dart';
+// ========================
 // 📦 Dynamic_app_url_middleware.dart
 // ========================
 export 'middlewares/dynamic_app_url_middleware.dart';
@@ -183,6 +187,10 @@ export 'providers/queue_service_provider.dart';
 // ========================
 export 'scheduled_tasks/ttl_file_cleaner_task.dart';
 // ========================
+// 📦 Security_audit.dart
+// ========================
+export 'security/security_audit.dart';
+// ========================
 // 📦 Url
 // ========================
 export 'services/url/asset_service.dart';
@@ -195,6 +203,10 @@ export 'services/url_service.dart';
 // 📦 Package_metadata.dart
 // ========================
 export 'utils/package_metadata.dart';
+// ========================
+// 📦 Security_utils.dart
+// ========================
+export 'utils/security_utils.dart';
 export 'validation_rules/array_rules.dart';
 // ========================
 // 📦 Bool_rule.dart

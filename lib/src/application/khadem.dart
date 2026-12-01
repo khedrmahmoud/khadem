@@ -116,6 +116,14 @@ class Khadem {
   static bool get isDevelopment =>
       env.getOrDefault('APP_ENV', 'production') == 'development';
 
+  /// Validates fail-closed security invariants when running in production.
+  ///
+  /// Throws [ConfigException] if critical misconfigurations (such as an
+  /// empty/weak `JWT_SECRET` or `APP_DEBUG=true`) are detected in production.
+  static void verifyProductionSecurity() {
+    SecurityAuditService.assertProductionSafe(env);
+  }
+
   /// Shuts down all services (e.g., stops schedulers, closes DB connections).
   static Future<void> shutdown() async {
     scheduler.stopAll();
