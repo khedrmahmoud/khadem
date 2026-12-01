@@ -84,6 +84,10 @@ export 'guards/index.dart';
 // ========================
 export 'guards/web_guard.dart';
 // ========================
+// 📦 Totp_service.dart
+// ========================
+export 'mfa/totp_service.dart';
+// ========================
 // 📦 Auth_middleware.dart
 // ========================
 export 'middlewares/auth_middleware.dart';
