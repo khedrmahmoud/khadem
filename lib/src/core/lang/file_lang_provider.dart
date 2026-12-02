@@ -133,6 +133,9 @@ class FileLangProvider implements LangProvider {
   @override
   void setFallbackLocale(String locale) {
     _fallbackLocale = locale;
+    if (!_loadedLocales.contains(locale)) {
+      _loadLocale(locale);
+    }
   }
 
   @override
@@ -213,7 +216,30 @@ class FileLangProvider implements LangProvider {
   /// Looks up a field translation.
   @override
   String field(String key, {String? locale, String? namespace}) {
-    return t(key, locale: locale, namespace: namespace ?? "fields");
+    final ns = namespace ?? "fields";
+    final direct = t(key, locale: locale, namespace: ns);
+    if (direct != key) return direct;
+
+    // Support nested & array field paths (e.g. groups.0.name -> groups.name -> name)
+    if (key.contains('.')) {
+      // 1. Check without numeric array indices (e.g. groups.0.name -> groups.name)
+      final withoutIndices = key.replaceAll(RegExp(r'\.\d+\.'), '.');
+      if (withoutIndices != key) {
+        final indexedTranslation = t(
+          withoutIndices,
+          locale: locale,
+          namespace: ns,
+        );
+        if (indexedTranslation != withoutIndices) return indexedTranslation;
+      }
+
+      // 2. Fall back to leaf attribute name (e.g. groups.0.name -> name)
+      final leaf = key.split('.').last;
+      final leafTranslation = t(leaf, locale: locale, namespace: ns);
+      if (leafTranslation != leaf) return leafTranslation;
+    }
+
+    return direct;
   }
 
   @override
@@ -281,7 +307,25 @@ class FileLangProvider implements LangProvider {
 
   /// Gets a translation from the internal map.
   String? _getTranslation(String key, String locale, String namespace) {
-    return _translations[locale]?[namespace]?[key];
+    if (!_loadedLocales.contains(locale)) {
+      _loadLocale(locale);
+    }
+    final val = _translations[locale]?[namespace]?[key];
+    if (val != null) return val;
+
+    final baseLocale = locale
+        .split(RegExp(r'[-_,;]'))
+        .first
+        .trim()
+        .toLowerCase();
+    if (baseLocale.isNotEmpty && baseLocale != locale) {
+      if (!_loadedLocales.contains(baseLocale)) {
+        _loadLocale(baseLocale);
+      }
+      return _translations[baseLocale]?[namespace]?[key];
+    }
+
+    return null;
   }
 
   /// Replaces parameters in the message using :param syntax and custom replacers.

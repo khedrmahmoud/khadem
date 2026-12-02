@@ -927,6 +927,7 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
     return this;
   }
 
+  @override
   QueryBuilderInterface<T> orderByRaw(String sql) {
     _orders.add({'type': 'Raw', 'sql': sql});
     return this;
