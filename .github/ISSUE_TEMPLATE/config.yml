@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private)
+    url: https://github.com/khedrmahmoud/khadem/security/advisories/new
+    about: Please report security vulnerabilities privately via GitHub Security Advisories — never in public issues.
+  - name: Questions & Discussions
+    url: https://github.com/khedrmahmoud/khadem/discussions
+    about: Ask questions, share ideas, or discuss usage with the Khadem community.
