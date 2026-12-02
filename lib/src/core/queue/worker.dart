@@ -92,14 +92,17 @@ class QueueWorker {
             final jobFuture = _processNextJobWithTimeout();
             _runningJobs.add(jobFuture);
 
-            jobFuture.then((hadJob) {
-              if (!jobCompleter.isCompleted) jobCompleter.complete(hadJob);
-            }).catchError((dynamic e, StackTrace stack) {
-              _config.onError?.call(e, stack);
-              if (!jobCompleter.isCompleted) jobCompleter.complete(true);
-            }).whenComplete(() {
-              _runningJobs.remove(jobFuture);
-            });
+            jobFuture
+                .then((hadJob) {
+                  if (!jobCompleter.isCompleted) jobCompleter.complete(hadJob);
+                })
+                .catchError((dynamic e, StackTrace stack) {
+                  _config.onError?.call(e, stack);
+                  if (!jobCompleter.isCompleted) jobCompleter.complete(true);
+                })
+                .whenComplete(() {
+                  _runningJobs.remove(jobFuture);
+                });
 
             // Await the job completion
             final hadJob = await jobCompleter.future;

@@ -151,7 +151,7 @@ class FileStorageDriver extends BaseQueueDriver {
           metrics!.recordQueueDepth(_memoryCache.length);
         }
       });
-    return true;
+      return true;
     }
   }
 
