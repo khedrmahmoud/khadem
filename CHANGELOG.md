@@ -20,6 +20,7 @@
 - **UTC `DateTimeCast` Symmetry**: Reconstructed stored bare timestamps (`YYYY-MM-DD HH:MM:SS`) as UTC in `DateTimeCast.get()` without shifting inputs that already carry an explicit timezone offset.
 - **Schema Diff & Query Interface Consistency**: Normalized boolean/null default comparisons in `TableDiff`, exposed `orderByRaw` on `QueryBuilderInterface`, and parsed `Accept-Language` primary subtags safely in `SetLocaleMiddleware`.
 - **CLI Static Analysis & Formatting**: Awaited command registry async dispatch and resolved repo-wide lint/formatting findings.
+- **CLI Version Metadata Resolution**: Fixed `KhademPackageMetadataLoader` and `VersionCommand` to resolve `package:khadem` and script paths reliably via `Isolate.resolvePackageUriSync` (plus release fallback constants), so `khadem --version`, `khadem version`, and `khadem new` report `2.2.0` accurately even when invoked outside a project directory.
 
 ## 2.1.0
 
