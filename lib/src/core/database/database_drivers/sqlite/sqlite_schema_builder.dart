@@ -79,8 +79,78 @@ class SQLiteSchemaBuilder implements SchemaBuilder {
     _queries.add('DROP TABLE IF EXISTS "$tableName";');
   }
 
+  @override
   void clear() {
     _queries.clear();
+  }
+
+  @override
+  void table(String tableName, void Function(Blueprint table) callback) {
+    final blueprint = Blueprint(tableName)..isAlter = true;
+    callback(blueprint);
+    compileAlter(blueprint);
+  }
+
+  @override
+  void alter(String tableName, void Function(Blueprint table) callback) =>
+      table(tableName, callback);
+
+  /// Compiles alterations from [blueprint] into SQLite ALTER TABLE statements.
+  void compileAlter(Blueprint blueprint) {
+    final tableName = blueprint.table;
+
+    // 1. Add columns
+    for (final col in blueprint.columns) {
+      if (col.isChange) {
+        // SQLite ALTER TABLE does not support modifying column definitions in-place.
+        continue;
+      }
+      final colSql = _columnToSQL(col);
+      _queries.add('ALTER TABLE "$tableName" ADD COLUMN $colSql;');
+    }
+
+    // 2. Drop columns (supported in SQLite 3.35.0+)
+    for (final col in blueprint.dropColumns) {
+      _queries.add('ALTER TABLE "$tableName" DROP COLUMN "$col";');
+    }
+
+    // 3. Rename columns (supported in SQLite 3.25.0+)
+    for (final entry in blueprint.renameColumns.entries) {
+      _queries.add(
+        'ALTER TABLE "$tableName" RENAME COLUMN "${entry.key}" TO "${entry.value}";',
+      );
+    }
+
+    // 4. Drop indexes
+    for (final idx in blueprint.dropIndexes) {
+      _queries.add('DROP INDEX IF EXISTS "$idx";');
+    }
+
+    // 5. Add indexes
+    for (final idx in blueprint.indexes) {
+      final name = idx.name ?? '${tableName}_${idx.columns.join('_')}_index';
+      final cols = idx.columns.map((c) => '"$c"').join(', ');
+      _queries.add(
+        'CREATE INDEX IF NOT EXISTS "$name" ON "$tableName" ($cols);',
+      );
+    }
+  }
+
+  @override
+  void dropColumn(String tableName, String column) {
+    _queries.add('ALTER TABLE "$tableName" DROP COLUMN "$column";');
+  }
+
+  @override
+  void dropColumns(String tableName, List<String> columns) {
+    for (final col in columns) {
+      dropColumn(tableName, col);
+    }
+  }
+
+  @override
+  void renameColumn(String tableName, String from, String to) {
+    _queries.add('ALTER TABLE "$tableName" RENAME COLUMN "$from" TO "$to";');
   }
 
   // ===========================================================================

@@ -262,6 +262,7 @@ class MySQLSchemaBuilder implements SchemaBuilder {
   @override
   List<String> get queries => _queries;
 
+  @override
   void clear() {
     _queries.clear();
   }
@@ -284,5 +285,84 @@ class MySQLSchemaBuilder implements SchemaBuilder {
   @override
   void drop(String tableName) {
     _queries.add('DROP TABLE `$tableName`;');
+  }
+
+  @override
+  void table(String tableName, void Function(Blueprint table) callback) {
+    final blueprint = Blueprint(tableName)..isAlter = true;
+    callback(blueprint);
+    compileAlter(blueprint);
+  }
+
+  @override
+  void alter(String tableName, void Function(Blueprint table) callback) =>
+      table(tableName, callback);
+
+  /// Compiles alterations from [blueprint] into MySQL ALTER TABLE statements.
+  void compileAlter(Blueprint blueprint) {
+    final tableName = blueprint.table;
+
+    // 1. Add or modify columns
+    for (final col in blueprint.columns) {
+      final colSql = _columnToSQL(col);
+      if (col.isChange) {
+        _queries.add('ALTER TABLE `$tableName` MODIFY COLUMN $colSql;');
+      } else {
+        _queries.add('ALTER TABLE `$tableName` ADD $colSql;');
+      }
+    }
+
+    // 2. Drop columns
+    for (final col in blueprint.dropColumns) {
+      _queries.add('ALTER TABLE `$tableName` DROP COLUMN `$col`;');
+    }
+
+    // 3. Rename columns
+    for (final entry in blueprint.renameColumns.entries) {
+      _queries.add(
+        'ALTER TABLE `$tableName` RENAME COLUMN `${entry.key}` TO `${entry.value}`;',
+      );
+    }
+
+    // 4. Drop indexes
+    for (final idx in blueprint.dropIndexes) {
+      _queries.add('ALTER TABLE `$tableName` DROP INDEX `$idx`;');
+    }
+
+    // 5. Drop foreign keys
+    for (final fk in blueprint.dropForeignKeys) {
+      _queries.add('ALTER TABLE `$tableName` DROP FOREIGN KEY `$fk`;');
+    }
+
+    // 6. Add indexes
+    for (final idx in blueprint.indexes) {
+      final name = idx.name ?? '${tableName}_${idx.columns.join('_')}_idx';
+      final cols = idx.columns.map((c) => '`$c`').join(', ');
+      _queries.add('ALTER TABLE `$tableName` ADD INDEX `$name` ($cols);');
+    }
+
+    // 7. Add unique constraints
+    for (final idx in blueprint.uniques) {
+      final name = idx.name ?? '${tableName}_${idx.columns.join('_')}_unique';
+      final cols = idx.columns.map((c) => '`$c`').join(', ');
+      _queries.add('ALTER TABLE `$tableName` ADD UNIQUE `$name` ($cols);');
+    }
+  }
+
+  @override
+  void dropColumn(String tableName, String column) {
+    _queries.add('ALTER TABLE `$tableName` DROP COLUMN `$column`;');
+  }
+
+  @override
+  void dropColumns(String tableName, List<String> columns) {
+    for (final col in columns) {
+      dropColumn(tableName, col);
+    }
+  }
+
+  @override
+  void renameColumn(String tableName, String from, String to) {
+    _queries.add('ALTER TABLE `$tableName` RENAME COLUMN `$from` TO `$to`;');
   }
 }

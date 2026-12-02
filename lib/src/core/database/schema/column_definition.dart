@@ -72,6 +72,7 @@ class ColumnDefinition {
   // Migration / Schema Change Options
   // ---------------------------------------------------------------------------
   String? _oldName;
+  bool _isChange = false;
 
   /// Creates a new column definition.
   ColumnDefinition(this.name, this.type);
@@ -116,6 +117,7 @@ class ColumnDefinition {
   List<String>? get enumValues => _enumValues;
 
   String? get oldName => _oldName;
+  bool get isChange => _isChange;
 
   // ===========================================================================
   // Modifier Methods
@@ -368,4 +370,13 @@ class ColumnDefinition {
     _oldName = oldName;
     return this;
   }
+
+  /// Marks this column definition as modifying an existing column.
+  ColumnDefinition change() {
+    _isChange = true;
+    return this;
+  }
+
+  /// Alias for [change].
+  ColumnDefinition modify() => change();
 }
