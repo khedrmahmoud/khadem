@@ -115,6 +115,10 @@ export 'exceptions/exception_handler_contract.dart';
 // ========================
 export 'http/middleware_contract.dart';
 // ========================
+// 📦 Rate_limit_store.dart
+// ========================
+export 'http/rate_limit_store.dart';
+// ========================
 // 📦 Response_contract.dart
 // ========================
 export 'http/response_contract.dart';
