@@ -1,4 +1,5 @@
 import '../../contracts/http/middleware_contract.dart';
+import '../../core/http/response/response.dart';
 import '../utils/security_utils.dart';
 
 /// Double-submit cookie CSRF protection middleware.
@@ -43,11 +44,15 @@ class CsrfMiddleware implements Middleware {
       final existingToken = req.cookie(cookieName);
       if (existingToken == null || existingToken.isEmpty) {
         final token = SecurityUtils.generateSecureToken();
-        final secureFlag = secureCookie ? '; Secure' : '';
-        res.header(
-          'Set-Cookie',
-          '$cookieName=$token; Path=/; SameSite=Lax$secureFlag',
-        );
+        if (res is Response) {
+          res.cookie(cookieName, token, httpOnly: false, secure: secureCookie);
+        } else {
+          final secureFlag = secureCookie ? '; Secure' : '';
+          res.header(
+            'Set-Cookie',
+            '$cookieName=$token; Path=/; SameSite=Lax$secureFlag',
+          );
+        }
       }
       await next();
       return;
