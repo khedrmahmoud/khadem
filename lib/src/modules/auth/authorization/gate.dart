@@ -1,5 +1,6 @@
 import '../../../contracts/auth/gate_contract.dart';
 import '../../../support/exceptions/forbidden_exception.dart';
+import '../contracts/authenticatable.dart';
 
 /// Fail-closed authorization gate supporting named abilities, typed
 /// [Policy] classes, and global `before` hooks.
@@ -131,5 +132,17 @@ class Gate {
   /// Resets all abilities, policies, and hooks on the default gate.
   static void reset() {
     _instance.clear();
+  }
+
+  /// Extracts a user attributes map from either a [Map<String, dynamic>] or
+  /// an [Authenticatable] instance for ergonomic checks inside abilities.
+  static Map<String, dynamic>? userMap(Object? user) {
+    if (user is Map<String, dynamic>) {
+      return user;
+    }
+    if (user is Authenticatable) {
+      return user.toAuthArray();
+    }
+    return null;
   }
 }
