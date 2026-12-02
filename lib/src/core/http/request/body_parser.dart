@@ -136,7 +136,10 @@ class BodyParser {
             filename = 'upload_${DateTime.now().millisecondsSinceEpoch}';
           }
           final uniqueId = DateTime.now().microsecondsSinceEpoch;
-          final sanitizedDiskName = filename.replaceAll(RegExp(r'[^\w\.-]'), '_');
+          final sanitizedDiskName = filename.replaceAll(
+            RegExp(r'[^\w\.-]'),
+            '_',
+          );
           final tempFile = File(
             '${Directory.systemTemp.path}/khadem_upload_${uniqueId}_$sanitizedDiskName',
           );

@@ -256,7 +256,7 @@ class CommandRegistry {
 
           if (await File(filePath).exists()) {
             final fileUri = Uri.file(filePath);
-            return currentMirrorSystem().isolate.loadUri(fileUri);
+            return await currentMirrorSystem().isolate.loadUri(fileUri);
           }
         }
       }
