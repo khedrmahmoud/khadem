@@ -18,10 +18,11 @@ abstract interface class QueueDriver {
   /// Starts processing queued jobs.
   ///
   /// This method is typically used in a worker loop.
+  /// Returns `true` if a job was found and executed, or `false` if the queue was idle.
   ///
   /// Example:
   /// ```dart
-  /// await queueDriver.process(); // start the worker
+  /// final hadJob = await queueDriver.process();
   /// ```
-  Future<void> process();
+  Future<dynamic> process();
 }

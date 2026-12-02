@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../contracts/queue/queue_driver.dart';
 import '../../contracts/queue/queue_job.dart';
 import 'dlq/index.dart';
+import 'drivers/base_driver.dart';
 
 /// Configuration for enhanced queue worker behavior.
 class QueueWorkerConfig {
@@ -36,7 +37,7 @@ class QueueWorkerConfig {
   });
 }
 
-/// Enhanced queue worker with timeout enforcement and graceful shutdown
+/// Enhanced queue worker with reactive wake-up, timeout enforcement, and graceful shutdown
 class QueueWorker {
   final QueueDriver _driver;
   final QueueWorkerConfig _config;
@@ -44,8 +45,23 @@ class QueueWorker {
   final Set<Future<void>> _runningJobs = {};
   final _shutdownCompleter = Completer<void>();
   Timer? _workerTimer;
+  Completer<void>? _wakeCompleter;
+  StreamSubscription<void>? _pushSub;
 
-  QueueWorker(this._driver, this._config);
+  QueueWorker(this._driver, this._config) {
+    if (_driver is BaseQueueDriver) {
+      _pushSub = _driver.onJobPushed.listen((_) {
+        wake();
+      });
+    }
+  }
+
+  /// Wakes the worker immediately when a job arrives so it doesn't wait for idle polling.
+  void wake() {
+    if (_wakeCompleter != null && !_wakeCompleter!.isCompleted) {
+      _wakeCompleter!.complete();
+    }
+  }
 
   /// Starts the worker process
   Future<void> start() async {
@@ -53,32 +69,76 @@ class QueueWorker {
     final start = DateTime.now();
 
     Future<void> workerLogic() async {
-      while (!_shouldStop) {
-        try {
-          // Check if we can process more jobs (concurrency limit)
-          if (_runningJobs.length < _config.concurrency) {
+      try {
+        while (!_shouldStop) {
+          if (_shouldTerminate(processed, start)) {
+            await _gracefulShutdown();
+            break;
+          }
+
+          try {
+            // Check if we reached concurrency limit; wait for at least one slot to clear
+            if (_runningJobs.length >= _config.concurrency) {
+              await Future.any(_runningJobs);
+              if (_shouldTerminate(processed, start)) {
+                await _gracefulShutdown();
+                break;
+              }
+              continue;
+            }
+
+            // Launch next job processing
+            final jobCompleter = Completer<bool>();
             final jobFuture = _processNextJobWithTimeout();
             _runningJobs.add(jobFuture);
 
-            // Remove from running set when complete
-            jobFuture.whenComplete(() => _runningJobs.remove(jobFuture));
+            jobFuture.then((hadJob) {
+              if (!jobCompleter.isCompleted) jobCompleter.complete(hadJob);
+            }).catchError((dynamic e, StackTrace stack) {
+              _config.onError?.call(e, stack);
+              if (!jobCompleter.isCompleted) jobCompleter.complete(true);
+            }).whenComplete(() {
+              _runningJobs.remove(jobFuture);
+            });
 
-            processed++;
+            // Await the job completion
+            final hadJob = await jobCompleter.future;
 
-            // Check termination conditions
+            if (hadJob) {
+              processed++;
+
+              // Check termination conditions
+              if (_shouldTerminate(processed, start)) {
+                await _gracefulShutdown();
+                break;
+              }
+
+              // Fast-drain: Immediately attempt next ready job without any delay
+              continue;
+            }
+
+            // Queue is idle: check termination once more before sleeping
             if (_shouldTerminate(processed, start)) {
               await _gracefulShutdown();
               break;
             }
-          }
 
-          await Future.delayed(_config.delay);
-        } catch (e, stack) {
-          _config.onError?.call(e, stack);
+            // Wait for reactive push notification or fallback delay
+            _wakeCompleter = Completer<void>();
+            await Future.any([
+              _wakeCompleter!.future,
+              Future.delayed(_config.delay),
+            ]);
+          } catch (e, stack) {
+            _config.onError?.call(e, stack);
+          }
+        }
+      } finally {
+        await _pushSub?.cancel();
+        if (!_shutdownCompleter.isCompleted) {
+          _shutdownCompleter.complete();
         }
       }
-
-      _shutdownCompleter.complete();
     }
 
     if (_config.runInBackground) {
@@ -89,32 +149,31 @@ class QueueWorker {
   }
 
   /// Processes the next job with timeout enforcement
-  Future<void> _processNextJobWithTimeout() async {
+  Future<bool> _processNextJobWithTimeout() async {
     try {
-      // Create a processing function
-      Future<void> processJob() async {
-        // This is a simplified approach - in reality, we'd need to capture
-        // the job from the driver's process method
-        await _driver.process();
+      Future<dynamic> processJob() async {
+        return await (_driver as dynamic).process();
       }
 
+      dynamic result;
       // Apply timeout if configured
       if (_config.timeout != null) {
-        await processJob().timeout(
+        result = await processJob().timeout(
           _config.timeout!,
           onTimeout: () {
-            final error = TimeoutException(
+            throw TimeoutException(
               'Job execution exceeded timeout of ${_config.timeout}',
             );
-            _config.onError?.call(error, StackTrace.current);
-            throw error;
           },
         );
       } else {
-        await processJob();
+        result = await processJob();
       }
+
+      return result != false;
     } catch (e, stack) {
       _config.onError?.call(e, stack);
+      return true;
     }
   }
 
@@ -136,6 +195,7 @@ class QueueWorker {
   Future<void> _gracefulShutdown() async {
     print('🛑 Initiating graceful shutdown...');
     _shouldStop = true;
+    wake();
 
     // Wait for running jobs to complete or timeout
     try {
@@ -153,17 +213,24 @@ class QueueWorker {
 
     _config.onShutdown?.call();
     _workerTimer?.cancel();
+    await _pushSub?.cancel();
   }
 
   /// Stop the worker (for background workers)
   Future<void> stop({bool graceful = true}) async {
     if (graceful) {
       await _gracefulShutdown();
-      await _shutdownCompleter.future;
+      if (!_shutdownCompleter.isCompleted) {
+        await _shutdownCompleter.future;
+      }
     } else {
       _shouldStop = true;
+      wake();
       _workerTimer?.cancel();
-      _shutdownCompleter.complete();
+      await _pushSub?.cancel();
+      if (!_shutdownCompleter.isCompleted) {
+        _shutdownCompleter.complete();
+      }
     }
   }
 
