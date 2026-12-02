@@ -1,9 +1,14 @@
 import 'dart:io';
 
+import 'trusted_proxy.dart';
+
 /// Provides HTTP request metadata and utilities.
 class RequestMetadata {
   final HttpRequest _raw;
   late final Map<String, dynamic> _metadata;
+  String? _trustedClientIp;
+  String? _trustedProto;
+  String? _trustedHost;
 
   RequestMetadata(this._raw) {
     _metadata = <String, dynamic>{};
@@ -120,31 +125,74 @@ class RequestMetadata {
   /// Gets all query parameter keys.
   Iterable<String> get queryKeys => _raw.uri.queryParameters.keys;
 
-  /// Gets client IP address (handles proxies).
+  /// Direct TCP peer IP address without proxy header resolution.
+  String get remoteIp =>
+      _raw.connectionInfo?.remoteAddress.address ?? 'unknown';
+
+  /// Applies [config] to resolve and cache trusted proxy metadata for this
+  /// request (`X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Proto`,
+  /// `X-Forwarded-Host`).
+  void applyTrustedProxy(TrustedProxyConfig config) {
+    _trustedClientIp = TrustedProxyResolver.resolveClientIp(
+      remoteIp: remoteIp,
+      config: config,
+      forwardedFor: _raw.headers.value('x-forwarded-for'),
+      realIp: _raw.headers.value('x-real-ip'),
+    );
+    _trustedProto = TrustedProxyResolver.resolveForwardedProto(
+      remoteIp: remoteIp,
+      config: config,
+      forwardedProto: _raw.headers.value('x-forwarded-proto'),
+    );
+    _trustedHost = TrustedProxyResolver.resolveForwardedHost(
+      remoteIp: remoteIp,
+      config: config,
+      forwardedHost: _raw.headers.value('x-forwarded-host'),
+    );
+  }
+
+  /// Gets client IP address, honoring forwarded headers only from trusted
+  /// proxies.
   String get ip {
-    // Check for forwarded IP from proxy
-    final forwarded = _raw.headers.value('x-forwarded-for');
-    if (forwarded != null && forwarded.isNotEmpty) {
-      return forwarded.split(',').first.trim();
+    if (_trustedClientIp != null) {
+      return _trustedClientIp!;
     }
 
-    // Check for real IP
-    final realIp = _raw.headers.value('x-real-ip');
-    if (realIp != null && realIp.isNotEmpty) {
-      return realIp;
-    }
-
-    return _raw.connectionInfo?.remoteAddress.address ?? 'unknown';
+    return TrustedProxyResolver.resolveClientIp(
+      remoteIp: remoteIp,
+      config: TrustedProxyConfig.global,
+      forwardedFor: _raw.headers.value('x-forwarded-for'),
+      realIp: _raw.headers.value('x-real-ip'),
+    );
   }
 
   /// Gets port.
   int? get port => _raw.connectionInfo?.remotePort;
 
-  /// Checks if request is HTTPS.
-  bool get isHttps => _raw.requestedUri.isScheme('https');
+  /// Checks if request is HTTPS (directly over TLS or via a trusted proxy).
+  ///
+  /// Note: `dart:io`'s `HttpRequest.requestedUri` reflects `X-Forwarded-Proto`
+  /// automatically when that header is present. To prevent untrusted clients
+  /// from spoofing HTTPS, we only trust `X-Forwarded-Proto` when the direct
+  /// peer is a configured trusted proxy.
+  bool get isHttps {
+    final forwardedProto = _raw.headers.value('x-forwarded-proto');
+    if (forwardedProto != null && forwardedProto.isNotEmpty) {
+      final proto =
+          _trustedProto ??
+          TrustedProxyResolver.resolveForwardedProto(
+            remoteIp: remoteIp,
+            config: TrustedProxyConfig.global,
+            forwardedProto: forwardedProto,
+          );
+      return proto == 'https';
+    }
+
+    return _raw.requestedUri.isScheme('https');
+  }
 
   /// Checks if request is HTTP.
-  bool get isHttp => _raw.requestedUri.isScheme('http');
+  bool get isHttp => !isHttps;
 
   /// Checks if request is secure.
   bool get isSecure => isHttps;
@@ -167,8 +215,15 @@ class RequestMetadata {
   /// Gets protocol version.
   String get protocol => '${_raw.protocolVersion}';
 
-  /// Gets host name.
-  String? get host => _raw.headers.value('host');
+  /// Gets host name (honoring `X-Forwarded-Host` only when explicitly trusted).
+  String? get host =>
+      _trustedHost ??
+      TrustedProxyResolver.resolveForwardedHost(
+        remoteIp: remoteIp,
+        config: TrustedProxyConfig.global,
+        forwardedHost: _raw.headers.value('x-forwarded-host'),
+      ) ??
+      _raw.headers.value('host');
 
   /// Gets origin (for CORS).
   String get origin {
@@ -186,10 +241,10 @@ class RequestMetadata {
       }
     }
 
-    // Fallback: infer from common proxy headers or host header
-    final proto = _raw.headers.value('x-forwarded-proto') ?? 'http';
-    final host = _raw.headers.value('host') ?? requested.host;
-    if (host.isNotEmpty) return '$proto://$host';
+    // Fallback: use trusted forwarded proto/host or direct host header
+    final proto = isHttps ? 'https' : 'http';
+    final resolvedHost = host ?? requested.host;
+    if (resolvedHost.isNotEmpty) return '$proto://$resolvedHost';
 
     return requested.origin;
   }

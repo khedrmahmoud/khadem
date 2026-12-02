@@ -159,6 +159,10 @@ export 'middlewares/session_middleware.dart';
 // ========================
 export 'middlewares/set_locale_middleware.dart';
 // ========================
+// 📦 Trusted_proxy_middleware.dart
+// ========================
+export 'middlewares/trusted_proxy_middleware.dart';
+// ========================
 // 📦 Cache_service_provider.dart
 // ========================
 export 'providers/cache_service_provider.dart';
