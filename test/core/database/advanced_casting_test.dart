@@ -404,7 +404,15 @@ void main() {
 
     test('handles various date formats', () {
       expect(caster.get('2024-10-09T10:30:00'), isA<DateTime>());
-      expect(caster.get('2024-10-09 10:30:00'), isA<DateTime>());
+      final bare = caster.get('2024-10-09 10:30:00');
+      expect(bare, isA<DateTime>());
+      expect(bare!.isUtc, isTrue);
+      expect(bare.hour, equals(10));
+
+      final offset = caster.get('2024-10-09T12:00:00+02:00');
+      expect(offset, isA<DateTime>());
+      expect(offset!.isUtc, isTrue);
+      expect(offset.hour, equals(10));
     });
   });
 
