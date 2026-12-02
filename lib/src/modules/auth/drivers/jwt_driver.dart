@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 
 import '../contracts/auth_config.dart';
+import '../contracts/auth_repository.dart';
 import '../contracts/authenticatable.dart';
 import '../contracts/token_generator.dart';
 import '../contracts/token_invalidation_strategy.dart';
@@ -46,6 +47,9 @@ class JWTDriver implements AuthDriver {
   /// Provider key
   final String _providerKey;
 
+  /// Optional auth repository for user lookups during verification/refresh
+  final AuthRepository? _authRepository;
+
   /// Creates a JWT driver with dependency injection
   JWTDriver({
     required String secret,
@@ -56,6 +60,7 @@ class JWTDriver implements AuthDriver {
     TokenGenerator? tokenGenerator,
     TokenService? tokenService,
     TokenInvalidationStrategyFactory? strategyFactory,
+    AuthRepository? authRepository,
   }) : _secret = secret,
        _accessTokenExpiry = accessTokenExpiry,
        _refreshTokenExpiry = refreshTokenExpiry,
@@ -67,7 +72,8 @@ class JWTDriver implements AuthDriver {
              tokenService ?? DatabaseTokenService(),
            ),
        _config = config,
-       _providerKey = providerKey;
+       _providerKey = providerKey,
+       _authRepository = authRepository;
 
   /// Factory constructor with config and dependency injection
   factory JWTDriver.fromConfig(
@@ -76,6 +82,7 @@ class JWTDriver implements AuthDriver {
     TokenGenerator? tokenGenerator,
     TokenService? tokenService,
     TokenInvalidationStrategyFactory? strategyFactory,
+    AuthRepository? authRepository,
   }) {
     final provider = config.getProvider(providerKey);
     final driverConfig = config.getDriver('jwt');
@@ -130,6 +137,7 @@ class JWTDriver implements AuthDriver {
       strategyFactory: strategyFactoryInstance,
       config: config,
       providerKey: providerKey,
+      authRepository: authRepository,
     );
   }
 
@@ -168,7 +176,7 @@ class JWTDriver implements AuthDriver {
 
       // For user verification, we still need to access the repository directly
       // This could be improved by creating a UserService interface
-      final repository = DatabaseAuthRepository();
+      final repository = _authRepository ?? DatabaseAuthRepository();
       final currentUserData = await repository.findUserById(
         userId,
         table,
@@ -242,15 +250,26 @@ class JWTDriver implements AuthDriver {
   Future<AuthResponse> refreshToken(String refreshToken) async {
     // Extract session ID and raw token from the combined refresh token
     final parts = refreshToken.split('::');
-    if (parts.length != 2) {
+    if (parts.length != 2 || parts[0].isEmpty || parts[1].isEmpty) {
       throw AuthException('Invalid refresh token format');
     }
     final sessionId = parts[0];
 
-    // For JWT, verify the refresh token from database
+    // Verify the refresh token from token storage
     final tokenRecord = await _tokenService.findToken(refreshToken);
 
-    if (tokenRecord == null) {
+    // Reuse detection: if a previously rotated/blacklisted refresh token is
+    // replayed, revoke the entire session token family immediately.
+    if (tokenRecord == null || tokenRecord['type'] == 'blacklist') {
+      final wasRotatedOrBlacklisted =
+          tokenRecord?['type'] == 'blacklist' ||
+          await _tokenService.isTokenBlacklisted(refreshToken);
+      if (wasRotatedOrBlacklisted) {
+        await _tokenService.invalidateSession(sessionId, _providerKey);
+        throw AuthException(
+          'Refresh token reuse detected; session invalidated',
+        );
+      }
       throw AuthException('Invalid refresh token');
     }
 
@@ -275,9 +294,8 @@ class JWTDriver implements AuthDriver {
     final table = provider['table'] as String;
     final primaryKey = provider['primary_key'] as String;
 
-    // For user retrieval, we still need repository access
-    // This could be improved with a UserService interface
-    final repository = DatabaseAuthRepository();
+    // For user retrieval, use injected repository or default DatabaseAuthRepository
+    final repository = _authRepository ?? DatabaseAuthRepository();
     final userData = await repository.findUserById(userId, table, primaryKey);
     if (userData == null) {
       throw AuthException('User not found');
@@ -313,8 +331,18 @@ class JWTDriver implements AuthDriver {
 
     await _tokenService.storeToken(refreshTokenData);
 
-    // Clean up old refresh token
+    // Delete old active refresh token and mark it spent for reuse detection
     await _tokenService.deleteToken(refreshToken);
+    await _tokenService.blacklistToken({
+      'token': refreshToken,
+      'tokenable_id': userId,
+      'guard': _providerKey,
+      'type': 'blacklist',
+      'created_at': DateTime.now().toIso8601String(),
+      'expires_at':
+          tokenRecord['expires_at'] ??
+          DateTime.now().add(_refreshTokenExpiry).toIso8601String(),
+    });
 
     return AuthResponse(
       user: user.toAuthArray(),
