@@ -2,6 +2,10 @@
 // 📦 Api_guard.dart
 // ========================
 // ========================
+// 📦 Gate.dart
+// ========================
+export 'authorization/gate.dart';
+// ========================
 // 📦 Khadem_auth_config.dart
 // ========================
 export 'config/khadem_auth_config.dart';
@@ -87,6 +91,10 @@ export 'guards/web_guard.dart';
 // 📦 Auth_middleware.dart
 // ========================
 export 'middlewares/auth_middleware.dart';
+// ========================
+// 📦 Authorize_middleware.dart
+// ========================
+export 'middlewares/authorize_middleware.dart';
 // ========================
 // 📦 Web_auth_middleware.dart
 // ========================

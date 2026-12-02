@@ -2,6 +2,10 @@
 // 📦 App_exception.dart
 // ========================
 // ========================
+// 📦 Gate_contract.dart
+// ========================
+export 'auth/gate_contract.dart';
+// ========================
 // 📦 Cache_config_loader.dart
 // ========================
 export 'cache/cache_config_loader.dart';
