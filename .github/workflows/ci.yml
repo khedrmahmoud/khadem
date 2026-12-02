@@ -30,6 +30,14 @@ jobs:
       - name: Run tests
         run: dart test
 
+      - name: Verify s3_storage package
+        working-directory: packages/s3_storage
+        run: |
+          dart pub get
+          dart format --output=none --set-exit-if-changed .
+          dart analyze --fatal-infos
+          dart test --exclude-tags integration
+
       - name: Dry-run pub publish check
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
         run: dart pub publish --dry-run
