@@ -69,11 +69,17 @@ void main() {
       'CLI --version resolves real version even outside repo directory',
       () async {
         final cliScript = File('bin/khadem.dart').absolute.path;
-        final result = await Process.run(Platform.resolvedExecutable, [
-          'run',
+        final packageConfig = File('.dart_tool/package_config.json').absolute;
+        final args = <String>[
+          if (packageConfig.existsSync()) '--packages=${packageConfig.path}',
           cliScript,
           '--version',
-        ], workingDirectory: Directory.systemTemp.path);
+        ];
+        final result = await Process.run(
+          Platform.resolvedExecutable,
+          args,
+          workingDirectory: Directory.systemTemp.path,
+        );
 
         final metadata = KhademPackageMetadataLoader.loadSync();
         expect(result.exitCode, equals(0), reason: result.stderr.toString());

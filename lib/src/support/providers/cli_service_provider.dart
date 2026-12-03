@@ -1,22 +1,20 @@
 import 'dart:io';
-import 'dart:mirrors';
 
 import 'package:khadem/config.dart';
 import 'package:khadem/contracts.dart'
     show ConfigInterface, ContainerInterface, EnvInterface, ServiceProvider;
 import 'package:khadem/database/drivers.dart';
 import 'package:khadem/database/migrations.dart';
-
 import 'package:khadem/logging.dart';
 import 'package:khadem/queue.dart' show QueueManager;
+
+import '../utils/dart_script_runner.dart';
 
 /// A lightweight service provider for CLI-only context.
 /// Does not start servers or workers, just logging + database + migrator.
 class CliServiceProvider extends ServiceProvider {
   @override
   void register(ContainerInterface container) {
-    // Minimal config and logging
-
     final configPath = _resolveConfigPath();
 
     container.lazySingleton<EnvInterface>((c) => EnvSystem());
@@ -34,7 +32,6 @@ class CliServiceProvider extends ServiceProvider {
       (c) => Logger()..addHandler(ConsoleLogHandler()),
     );
 
-    // Optional: Database + Migrator + Seeder (only CLI tools)
     container.lazySingleton<DatabaseManager>(
       (c) => DatabaseManager(c.resolve<ConfigInterface>()),
     );
@@ -97,6 +94,19 @@ class CliServiceProvider extends ServiceProvider {
         });
         return;
 
+      case 'postgres':
+      case 'postgresql':
+      case 'pgsql':
+        config.set('database.connections.$driver', <String, dynamic>{
+          'driver': driver,
+          'host': env.getOrDefault('DB_HOST', '127.0.0.1'),
+          'port': env.getInt('DB_PORT', defaultValue: 5432),
+          'database': env.getOrDefault('DB_DATABASE', 'khadem'),
+          'username': env.getOrDefault('DB_USERNAME', 'postgres'),
+          'password': env.getOrDefault('DB_PASSWORD', ''),
+        });
+        return;
+
       case 'mysql':
       default:
         config.set('database.connections.mysql', <String, dynamic>{
@@ -138,22 +148,38 @@ class CliServiceProvider extends ServiceProvider {
       final file = File(relative);
       if (!file.existsSync()) continue;
 
-      final uri = file.absolute.uri;
+      final source = await file.readAsString();
+      if (!source.contains('class AppConfig') || !source.contains('configs')) {
+        continue;
+      }
 
       try {
-        final lib = await currentMirrorSystem().isolate.loadUri(uri);
-        const appConfigSym = Symbol('AppConfig');
-        const configsSym = Symbol('configs');
+        final importUri = file.absolute.uri.toString();
+        final script =
+            '''
+import 'dart:convert';
+import 'dart:isolate';
+import '$importUri';
 
-        final decl = lib.declarations[appConfigSym];
-        if (decl is! ClassMirror) {
-          continue;
-        }
+Future<void> main(List<String> args, [SendPort? replyTo]) async {
+  final payload = AppConfig.configs;
+  if (replyTo != null) {
+    replyTo.send(payload);
+  } else {
+    print(jsonEncode(payload));
+  }
+}
+''';
 
-        final configsValue = decl.getField(configsSym).reflectee;
-        if (configsValue is Map) {
+        final rawResult = await DartScriptRunner.runJsonScript(
+          projectRoot: Directory.current.path,
+          scriptSource: script,
+          filePrefix: 'khadem_cfg',
+        );
+
+        if (rawResult is Map) {
           final registry = <String, Map<String, dynamic>>{};
-          configsValue.forEach((key, value) {
+          rawResult.forEach((key, value) {
             if (key is String && value is Map) {
               registry[key] = Map<String, dynamic>.from(value);
             }
@@ -161,14 +187,12 @@ class CliServiceProvider extends ServiceProvider {
 
           if (registry.isNotEmpty) {
             config.loadFromRegistry(registry);
-            logger.info('✅ Loaded configs via mirrors from $relative');
+            logger.info('✅ Loaded configs from $relative');
             return;
           }
         }
       } catch (e) {
-        logger.warning(
-          '⚠️ Failed to load configs via mirrors from $relative ($e)',
-        );
+        logger.warning('⚠️ Failed to load configs from $relative ($e)');
       }
     }
   }

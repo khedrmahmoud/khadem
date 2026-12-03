@@ -55,7 +55,7 @@ class SQLiteConnection implements SavepointConnection {
 
   @override
   Future<void> disconnect() async {
-    _db?.dispose();
+    _db?.close();
     _db = null;
     _transactionDepth = 0;
   }
@@ -110,7 +110,7 @@ class SQLiteConnection implements SavepointConnection {
           );
         }
       } finally {
-        stmt.dispose();
+        stmt.close();
       }
     } catch (e) {
       throw DatabaseException(

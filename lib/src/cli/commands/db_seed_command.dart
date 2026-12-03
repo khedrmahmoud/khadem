@@ -1,13 +1,12 @@
 import 'dart:io';
-import 'dart:mirrors';
 
 import 'package:path/path.dart' as p;
 
 import '../../application/khadem.dart';
 import '../../contracts/cli/command.dart';
-import '../../contracts/database/seeder.dart';
 import '../../core/database/migration/seeder.dart';
 import '../../support/providers/cli_service_provider.dart';
+import '../../support/utils/dart_script_runner.dart';
 
 /// CLI command to execute, inspect, or preview registered database seeders
 /// (`khadem db:seed`).
@@ -95,8 +94,25 @@ class DbSeedCommand extends KhademCommand {
 
     final manager = _seederManagerOverride ?? Khadem.seeder;
 
+    // External project seeders (lib/database/seeders/seeders.dart) are executed
+    // cleanly in project context without `dart:mirrors`.
     if (!usingOverride && manager.registeredSeeders.isEmpty) {
-      await _discoverProjectSeeders(resolvedRoot, manager);
+      final registryFile = File(
+        p.join(resolvedRoot, 'lib', 'database', 'seeders', 'seeders.dart'),
+      );
+      if (registryFile.existsSync()) {
+        final exit = await _runProjectSeederSubprocess(
+          projectRoot: resolvedRoot,
+          registryFile: registryFile,
+          args: args,
+        );
+        if (exit != 0) {
+          fail('❌ Seeding failed with exit code $exit.', code: exit);
+          return;
+        }
+        succeed();
+        return;
+      }
     }
 
     try {
@@ -150,32 +166,39 @@ class DbSeedCommand extends KhademCommand {
     }
   }
 
-  Future<void> _discoverProjectSeeders(
-    String projectRoot,
-    SeederManager manager,
-  ) async {
-    final registryFile = File(
-      p.join(projectRoot, 'lib', 'database', 'seeders', 'seeders.dart'),
-    );
-    if (!registryFile.existsSync()) {
-      return;
-    }
+  Future<int> _runProjectSeederSubprocess({
+    required String projectRoot,
+    required File registryFile,
+    required List<String> args,
+  }) async {
+    final importUri = registryFile.absolute.uri.toString();
+    final script =
+        '''
+import 'dart:io';
+import 'package:khadem/khadem.dart';
+import 'package:khadem/logging.dart';
+import 'package:khadem/src/cli/commands/db_seed_command.dart';
+import 'package:khadem/src/support/providers/cli_service_provider.dart';
+import '$importUri';
 
-    final lib = await currentMirrorSystem().isolate.loadUri(
-      registryFile.absolute.uri,
-    );
-    const symbol = Symbol('seedersList');
-    if (!lib.declarations.containsKey(symbol)) {
-      return;
-    }
+Future<void> main(List<String> args) async {
+  Khadem.register([CliServiceProvider()]);
+  await Khadem.boot();
+  Khadem.seeder.registerAll(seedersList);
+  final logger = Khadem.make<Logger>();
+  final cmd = DbSeedCommand(logger: logger, seederManager: Khadem.seeder);
+  await cmd.handle(args);
+  await Khadem.db.close();
+  exitCode = cmd.exitCode;
+}
+''';
 
-    final value = lib.getField(symbol).reflectee;
-    if (value is List) {
-      final discovered = value.whereType<Seeder>().toList();
-      if (discovered.isNotEmpty) {
-        manager.registerAll(discovered);
-      }
-    }
+    return DartScriptRunner.runProcessScript(
+      projectRoot: projectRoot,
+      scriptSource: script,
+      args: args,
+      filePrefix: 'khadem_seed',
+    );
   }
 
   Future<void> _printStatus(SeederManager manager) async {

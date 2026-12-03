@@ -143,7 +143,7 @@ class MySQLConnection implements SavepointConnection {
     return DatabaseResponse(
       insertId: results.insertId,
       affectedRows: results.affectedRows,
-      data: results.map((row) => row.fields).toList(),
+      data: results.map((row) => row.toColumnMap()).toList(),
     );
   }
 
