@@ -24,6 +24,7 @@ import 'commands/creators/make_rule_command.dart';
 import 'commands/creators/make_seeder_command.dart';
 import 'commands/creators/make_test_command.dart';
 import 'commands/creators/make_view_command.dart';
+import 'commands/db_seed_command.dart';
 import 'commands/new_command.dart';
 import 'commands/security_audit_command.dart';
 import 'commands/serve_command.dart';
@@ -67,6 +68,7 @@ class CommandRegistry {
       //
       ServeCommand(logger: logger),
       BuildCommand(logger: logger),
+      DbSeedCommand(logger: logger),
       VersionCommand(logger: logger),
       StorageLinkCommand(logger: logger),
       SecurityAuditCommand(logger: logger),
