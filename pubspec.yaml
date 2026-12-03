@@ -6,7 +6,7 @@ documentation: "https://khadem-framework.github.io/khadem-docs/"
 repository: https://github.com/khedrmahmoud/khadem
 issue_tracker: https://github.com/khedrmahmoud/khadem/issues
 license: Apache-2.0
-release_date: "2026-12-02"
+release_date: "2026-12-03"
 
 topics:
   - web-framework

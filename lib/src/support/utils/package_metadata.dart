@@ -26,7 +26,7 @@ class KhademPackageMetadataLoader {
   static const String fallbackSdkConstraint = '>=3.8.0 <4.0.0';
   static const String fallbackDocumentation =
       'https://khadem-framework.github.io/khadem-docs/';
-  static const String fallbackReleaseDate = '2026-12-02';
+  static const String fallbackReleaseDate = '2026-12-03';
 
   static KhademPackageMetadata? _cached;
 

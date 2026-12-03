@@ -1,4 +1,4 @@
-## [2.2.0] - 2026-12-02
+## [2.2.0] - 2026-12-03
 
 ### Security
 - **Zero-Trust Security Audit**: Added `Khadem.verifyProductionSecurity()` and the `khadem security:audit` CLI command (with `--strict` mode) to validate production security invariants at startup and in CI.
@@ -21,6 +21,7 @@
 - **Schema Diff & Query Interface Consistency**: Normalized boolean/null default comparisons in `TableDiff`, exposed `orderByRaw` on `QueryBuilderInterface`, and parsed `Accept-Language` primary subtags safely in `SetLocaleMiddleware`.
 - **CLI Static Analysis & Formatting**: Awaited command registry async dispatch and resolved repo-wide lint/formatting findings.
 - **CLI Version Metadata Resolution**: Fixed `KhademPackageMetadataLoader` and `VersionCommand` to resolve `package:khadem` and script paths reliably via `Isolate.resolvePackageUriSync` (plus release fallback constants), so `khadem --version`, `khadem version`, and `khadem new` report `2.2.0` accurately even when invoked outside a project directory.
+- **FileCacheDriver POSIX Permissions**: Fixed default `filePermissions` from `0x644` (octal `3104`) to `0x1A4` (octal `0644`), restoring owner read/write access on Linux and macOS.
 
 ## 2.1.0
 
