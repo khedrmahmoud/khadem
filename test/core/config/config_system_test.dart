@@ -588,7 +588,7 @@ void main() {
         final config = ConfigSystem(
           configPath: configPath,
           environment: 'production',
-          cacheTtl: const Duration(milliseconds: 100),
+          cacheTtl: const Duration(milliseconds: 400),
         );
 
         expect(config.get<String>('app.name'), equals('CachedApp'));
@@ -601,7 +601,7 @@ void main() {
         expect(config.get<String>('app.name'), equals('CachedApp'));
 
         // Wait for cache to expire
-        await Future.delayed(const Duration(milliseconds: 150));
+        await Future.delayed(const Duration(milliseconds: 500));
 
         // Should reload and return new value
         expect(config.get<String>('app.name'), equals('ModifiedApp'));

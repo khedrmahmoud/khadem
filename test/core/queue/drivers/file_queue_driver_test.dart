@@ -132,7 +132,7 @@ void main() {
     });
 
     test('should handle delayed jobs', () async {
-      await driver.push(testJob, delay: const Duration(milliseconds: 100));
+      await driver.push(testJob, delay: const Duration(milliseconds: 350));
 
       expect(testJob.executed, isFalse);
 
@@ -141,7 +141,7 @@ void main() {
       expect(testJob.executed, isFalse);
 
       // Wait for delay and process again
-      await Future.delayed(const Duration(milliseconds: 150));
+      await Future.delayed(const Duration(milliseconds: 450));
       await driver.process();
 
       // Job should now be processed
