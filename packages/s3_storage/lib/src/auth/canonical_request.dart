@@ -60,6 +60,37 @@ class CanonicalRequest {
     return encoded;
   }
 
+  /// Builds the Canonical URI path from an already-normalized [Uri.path].
+  ///
+  /// Decodes one layer of percent-encoding produced by Dart's [Uri] before
+  /// applying strict RFC 3986 encoding so spaces or special characters in S3
+  /// object keys are encoded once rather than double-encoded (`%2520`).
+  static String buildCanonicalUriFromUriPath(String uriPath) {
+    if (uriPath.isEmpty || uriPath == '/') {
+      return '/';
+    }
+
+    final segments = uriPath.split('/');
+    final encodedSegments = segments.map((segment) {
+      if (segment.isEmpty) {
+        return '';
+      }
+      String decoded;
+      try {
+        decoded = Uri.decodeComponent(segment);
+      } on ArgumentError {
+        decoded = segment;
+      }
+      return rfc3986Encode(decoded);
+    });
+
+    var encoded = encodedSegments.join('/');
+    if (!encoded.startsWith('/')) {
+      encoded = '/$encoded';
+    }
+    return encoded;
+  }
+
   /// Builds the Canonical Query String according to AWS SigV4 rules.
   ///
   /// Parameters are sorted strictly by character code (ASCII byte order).
