@@ -1,5 +1,6 @@
 import '../../contracts/http/middleware_contract.dart';
 import '../http/request/request_handler.dart';
+import '../openapi/route_openapi_metadata.dart';
 
 /// Represents a route in the application.
 class Route {
@@ -11,16 +12,25 @@ class Route {
   final List<String> paramNames;
   final List<Middleware> middleware;
 
+  /// Optional OpenAPI 3.1 operation metadata attached to this route.
+  final RouteOpenApiMetadata? openApi;
+
   /// Checks if the route is dynamic (contains parameters).
   bool get isDynamic => path.contains(RegExp(r':\w+'));
 
   /// Checks if the route has a name
   bool get isNamed => name != null && name!.isNotEmpty;
 
-  Route(this.method, String path, this.handler, this.middleware, {this.name})
-    : path = _normalizePath(path),
-      matcher = _createMatcher(_normalizePath(path)),
-      paramNames = _extractParamNames(path);
+  Route(
+    this.method,
+    String path,
+    this.handler,
+    this.middleware, {
+    this.name,
+    this.openApi,
+  }) : path = _normalizePath(path),
+       matcher = _createMatcher(_normalizePath(path)),
+       paramNames = _extractParamNames(path);
 
   /// Normalizes a path by removing trailing slashes
   /// Preserves root path '/' as-is

@@ -123,6 +123,10 @@ export 'helpers/json_save.dart';
 // ========================
 export 'middlewares/cache_middleware.dart';
 // ========================
+// 📦 Compression_middleware.dart
+// ========================
+export 'middlewares/compression_middleware.dart';
+// ========================
 // 📦 Cors_middleware.dart
 // ========================
 export 'middlewares/cors_middleware.dart';

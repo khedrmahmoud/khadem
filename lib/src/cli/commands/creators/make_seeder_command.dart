@@ -1,15 +1,40 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import '../../../contracts/cli/command.dart';
 import '../../utils/cli_naming.dart';
 
 class MakeSeederCommand extends KhademCommand {
   MakeSeederCommand({required super.logger}) {
-    argParser.addOption(
-      'name',
-      abbr: 'n',
-      help: 'Seeder name (e.g. UserSeeder or auth/UserSeeder)',
-    );
+    argParser
+      ..addOption(
+        'name',
+        abbr: 'n',
+        help: 'Seeder name (e.g. UserSeeder or auth/UserSeeder)',
+      )
+      ..addOption(
+        'path',
+        abbr: 'p',
+        defaultsTo: '.',
+        help: 'Project root directory containing lib/database/seeders.',
+      )
+      ..addOption(
+        'table',
+        abbr: 't',
+        help: 'Optional target table to scaffold seedIfEmpty + MapFactory.',
+      )
+      ..addOption(
+        'env',
+        abbr: 'e',
+        help:
+            'Comma-separated allowed environments (e.g. development,testing).',
+      )
+      ..addFlag(
+        'once',
+        negatable: false,
+        help: 'Mark the generated seeder with runOnce => true.',
+      );
   }
 
   @override
@@ -20,12 +45,22 @@ class MakeSeederCommand extends KhademCommand {
 
   @override
   Future<void> handle(List<String> args) async {
-    final input = argResults?['name'] as String?;
+    final parsed = argResults ?? argParser.parse(args);
+    final input = parsed['name'] as String?;
+    final projectPath = parsed['path'] as String? ?? '.';
+    final targetTable = parsed['table'] as String?;
+    final envOption = parsed['env'] as String?;
+    final runOnce = parsed['once'] as bool? ?? false;
+
     if (input == null || input.trim().isEmpty) {
       logger.error('❌ Usage: khadem make:seeder --name=UserSeeder');
       exitCode = 1;
       return;
     }
+
+    final resolvedRoot = projectPath == '.'
+        ? Directory.current.path
+        : projectPath;
 
     final parts = CliNaming.splitFolderAndName(input);
     final folder = parts.folder;
@@ -41,10 +76,10 @@ class MakeSeederCommand extends KhademCommand {
         : CliNaming.ensureSuffix(fileBaseRaw, '_seeder');
 
     final seederDir = folder.isEmpty
-        ? 'lib/database/seeders'
-        : 'lib/database/seeders/$folder';
+        ? p.join(resolvedRoot, 'lib', 'database', 'seeders')
+        : p.join(resolvedRoot, 'lib', 'database', 'seeders', folder);
 
-    final filePath = '$seederDir/$fileBase.dart';
+    final filePath = p.join(seederDir, '$fileBase.dart');
     final file = File(filePath);
 
     if (await file.exists()) {
@@ -55,16 +90,62 @@ class MakeSeederCommand extends KhademCommand {
 
     await file.create(recursive: true);
 
+    final envsList = envOption
+        ?.split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    final hasTable = targetTable != null && targetTable.trim().isNotEmpty;
+    final imports = StringBuffer()
+      ..writeln("import 'package:khadem/contracts.dart' show Seeder;");
+    if (hasTable) {
+      imports.writeln(
+        "import 'package:khadem/database/seeding.dart' show MapFactory;",
+      );
+    }
+
+    final metadataLines = StringBuffer();
+    if (envsList != null && envsList.isNotEmpty) {
+      final quoted = envsList.map((e) => "'$e'").join(', ');
+      metadataLines
+        ..writeln()
+        ..writeln('  @override')
+        ..writeln('  List<String> get environments => const [$quoted];');
+    }
+    if (runOnce) {
+      metadataLines
+        ..writeln()
+        ..writeln('  @override')
+        ..writeln('  bool get runOnce => true;');
+    }
+
+    final runBody = hasTable
+        ? '''
+    await seedIfEmpty('${targetTable.trim()}', () async {
+      final rows = MapFactory(
+        table: '${targetTable.trim()}',
+        builder: (fake, index) => <String, dynamic>{
+          'name': fake.fullName(),
+          'email': fake.unique.email(),
+        },
+      ).count(10).withSeed(42).makeMaps();
+
+      await insertBatch('${targetTable.trim()}', rows);
+      log('🌱 Seeded \${rows.length} rows into ${targetTable.trim()}.');
+    });'''
+        : '''
+    log('🌱 Running $classBase...');
+    // Implement seeding logic using table(), insertBatch(), or MapFactory.''';
+
     await file.writeAsString(
       '''
-import 'package:khadem/contracts.dart' show Seeder;
+${imports.toString().trim()}
 
-class $classBase extends Seeder {
+class $classBase extends Seeder {$metadataLines
   @override
   Future<void> run() async {
-    // TODO: implement seeding logic
-    Log.info('🌱 Running $classBase...');
-
+$runBody
   }
 }
 '''
@@ -73,14 +154,14 @@ class $classBase extends Seeder {
 
     logger.info('✅ Seeder "$classBase" created successfully at $filePath');
 
-    await _updateSeedersRegistry();
+    await _updateSeedersRegistry(resolvedRoot);
     logger.info('🔄 seeders.dart updated successfully.');
 
     exitCode = 0;
   }
 
-  Future<void> _updateSeedersRegistry() async {
-    final dir = Directory('lib/database/seeders');
+  Future<void> _updateSeedersRegistry(String projectRoot) async {
+    final dir = Directory(p.join(projectRoot, 'lib', 'database', 'seeders'));
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
@@ -128,7 +209,9 @@ class $classBase extends Seeder {
     }
     buffer.writeln('];');
 
-    final output = File('lib/database/seeders/seeders.dart');
+    final output = File(
+      p.join(projectRoot, 'lib', 'database', 'seeders', 'seeders.dart'),
+    );
     await output.writeAsString(buffer.toString());
   }
 }

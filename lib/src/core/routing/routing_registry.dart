@@ -1,5 +1,6 @@
 import '../../contracts/http/middleware_contract.dart';
 import '../http/request/request_handler.dart';
+import '../openapi/route_openapi_metadata.dart';
 import 'route.dart';
 
 /// Handles route registration and storage.
@@ -26,6 +27,7 @@ class RouteRegistry {
     RequestHandler handler,
     List<Middleware> middleware, {
     String? name,
+    RouteOpenApiMetadata? openApi,
   }) {
     final normalizedMethod = method.trim().toUpperCase();
     _validateRoute(normalizedMethod, path, name);
@@ -36,6 +38,7 @@ class RouteRegistry {
       handler,
       middleware,
       name: name,
+      openApi: openApi,
     );
     if (route.isDynamic) {
       _routes.add(route);
@@ -50,7 +53,9 @@ class RouteRegistry {
     RequestHandler handler, {
     List<Middleware> middleware = const [],
     String? name,
-  }) => register('GET', path, handler, middleware, name: name);
+    RouteOpenApiMetadata? openApi,
+  }) =>
+      register('GET', path, handler, middleware, name: name, openApi: openApi);
 
   /// Registers a POST route.
   void post(
@@ -58,7 +63,9 @@ class RouteRegistry {
     RequestHandler handler, {
     List<Middleware> middleware = const [],
     String? name,
-  }) => register('POST', path, handler, middleware, name: name);
+    RouteOpenApiMetadata? openApi,
+  }) =>
+      register('POST', path, handler, middleware, name: name, openApi: openApi);
 
   /// Registers a PUT route.
   void put(
@@ -66,7 +73,9 @@ class RouteRegistry {
     RequestHandler handler, {
     List<Middleware> middleware = const [],
     String? name,
-  }) => register('PUT', path, handler, middleware, name: name);
+    RouteOpenApiMetadata? openApi,
+  }) =>
+      register('PUT', path, handler, middleware, name: name, openApi: openApi);
 
   /// Registers a PATCH route.
   void patch(
@@ -74,7 +83,15 @@ class RouteRegistry {
     RequestHandler handler, {
     List<Middleware> middleware = const [],
     String? name,
-  }) => register('PATCH', path, handler, middleware, name: name);
+    RouteOpenApiMetadata? openApi,
+  }) => register(
+    'PATCH',
+    path,
+    handler,
+    middleware,
+    name: name,
+    openApi: openApi,
+  );
 
   /// Registers a DELETE route.
   void delete(
@@ -82,7 +99,15 @@ class RouteRegistry {
     RequestHandler handler, {
     List<Middleware> middleware = const [],
     String? name,
-  }) => register('DELETE', path, handler, middleware, name: name);
+    RouteOpenApiMetadata? openApi,
+  }) => register(
+    'DELETE',
+    path,
+    handler,
+    middleware,
+    name: name,
+    openApi: openApi,
+  );
 
   /// Registers a HEAD route.
   void head(
@@ -90,7 +115,9 @@ class RouteRegistry {
     RequestHandler handler, {
     List<Middleware> middleware = const [],
     String? name,
-  }) => register('HEAD', path, handler, middleware, name: name);
+    RouteOpenApiMetadata? openApi,
+  }) =>
+      register('HEAD', path, handler, middleware, name: name, openApi: openApi);
 
   /// Registers an OPTIONS route.
   void options(
@@ -98,16 +125,25 @@ class RouteRegistry {
     RequestHandler handler, {
     List<Middleware> middleware = const [],
     String? name,
-  }) => register('OPTIONS', path, handler, middleware, name: name);
+    RouteOpenApiMetadata? openApi,
+  }) => register(
+    'OPTIONS',
+    path,
+    handler,
+    middleware,
+    name: name,
+    openApi: openApi,
+  );
 
   /// Registers a route for any method.
   void any(
     String path,
     RequestHandler handler, {
     List<Middleware> middleware = const [],
+    RouteOpenApiMetadata? openApi,
   }) {
     for (final method in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']) {
-      register(method, path, handler, middleware);
+      register(method, path, handler, middleware, openApi: openApi);
     }
   }
 

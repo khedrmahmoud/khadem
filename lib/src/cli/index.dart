@@ -31,6 +31,10 @@ export 'commands/creators/make_seeder_command.dart';
 export 'commands/creators/make_test_command.dart';
 export 'commands/creators/make_view_command.dart';
 // ========================
+// 📦 Db_seed_command.dart
+// ========================
+export 'commands/db_seed_command.dart';
+// ========================
 // 📦 New_command.dart
 // ========================
 export 'commands/new_command.dart';

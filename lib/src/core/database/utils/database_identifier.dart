@@ -35,4 +35,31 @@ class DatabaseIdentifier {
   static String escapeIdentifier(String identifier) {
     return identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_$]'), '');
   }
+
+  /// Validates a SQL transaction savepoint identifier.
+  ///
+  /// Savepoints cannot be bound as query parameters, so they must strictly
+  /// conform to a safe SQL identifier pattern (`^[a-zA-Z_][a-zA-Z0-9_]{0,63}$`).
+  static String validateSavepointName(String name) {
+    final normalized = name.trim();
+    final validPattern = RegExp(r'^[a-zA-Z_][a-zA-Z0-9_]{0,63}$');
+    if (!validPattern.hasMatch(normalized)) {
+      throw DatabaseException(
+        'Invalid savepoint name "$name": must match ^[a-zA-Z_][a-zA-Z0-9_]{0,63}\$',
+      );
+    }
+    return normalized;
+  }
+
+  /// Validates an advisory lock identifier.
+  static String validateLockName(String name) {
+    final normalized = name.trim();
+    final validPattern = RegExp(r'^[a-zA-Z0-9_.:-]{1,64}$');
+    if (!validPattern.hasMatch(normalized)) {
+      throw DatabaseException(
+        'Invalid advisory lock name "$name": must be 1-64 safe characters',
+      );
+    }
+    return normalized;
+  }
 }

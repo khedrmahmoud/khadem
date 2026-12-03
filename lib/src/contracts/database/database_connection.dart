@@ -76,3 +76,22 @@ abstract class DatabaseConnection {
   /// Execute a raw SQL statement without parameter binding.
   Future<void> unprepared(String sql);
 }
+
+/// Optional capability contract for [DatabaseConnection] drivers that expose
+/// explicit savepoints and track active transaction nesting depth.
+abstract class SavepointConnection implements DatabaseConnection {
+  /// Whether this connection is currently inside an active transaction.
+  bool get inTransaction;
+
+  /// Current nesting depth of active transactions (`0` when idle).
+  int get transactionDepth;
+
+  /// Creates a named transaction savepoint.
+  Future<void> savepoint(String name);
+
+  /// Rolls back the active transaction to the named savepoint [name].
+  Future<void> rollbackToSavepoint(String name);
+
+  /// Releases (commits) the named savepoint [name].
+  Future<void> releaseSavepoint(String name);
+}

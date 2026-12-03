@@ -3,9 +3,14 @@ import '../../../contracts/database/query_builder_interface.dart';
 import '../../../support/exceptions/database_exception.dart';
 import '../model_base/khadem_model.dart';
 import '../orm/eager_loader.dart';
+import '../orm/n_plus_one_detector.dart';
 import '../orm/paginated_result.dart';
+import '../orm/traits/soft_deletes.dart';
 import '../orm/with.dart';
 import 'grammar.dart';
+import 'grammars/postgres_grammar.dart';
+
+enum _SoftDeleteScopeMode { withoutTrashed, withTrashed, onlyTrashed }
 
 /// Generic Query Builder.
 class QueryBuilder<T> implements QueryBuilderInterface<T> {
@@ -56,9 +61,46 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
   final List<String> _withOnly = [];
 
   bool _defaultWithCountApplied = false;
+  _SoftDeleteScopeMode _softDeleteScopeMode =
+      _SoftDeleteScopeMode.withoutTrashed;
+  bool _softDeleteChecked = false;
+  String? _softDeleteColumn;
 
   QueryBuilder(this.connection, this.grammar, String table, {this.modelFactory})
     : _table = table;
+
+  @override
+  QueryBuilderInterface<T> withTrashed() {
+    _softDeleteScopeMode = _SoftDeleteScopeMode.withTrashed;
+    return this;
+  }
+
+  @override
+  QueryBuilderInterface<T> onlyTrashed() {
+    _softDeleteScopeMode = _SoftDeleteScopeMode.onlyTrashed;
+    return this;
+  }
+
+  @override
+  QueryBuilderInterface<T> withoutTrashed() {
+    _softDeleteScopeMode = _SoftDeleteScopeMode.withoutTrashed;
+    return this;
+  }
+
+  String? _resolveSoftDeleteColumn() {
+    if (_softDeleteChecked) return _softDeleteColumn;
+    _softDeleteChecked = true;
+    if (modelFactory == null) return null;
+    try {
+      final probe = modelFactory!({});
+      if (probe is SoftDeletes && probe.softDeleteScopeEnabled) {
+        _softDeleteColumn = probe.deletedAtColumn;
+      }
+    } catch (_) {
+      // Custom factories requiring non-empty attributes skip auto-scoping safely.
+    }
+    return _softDeleteColumn;
+  }
 
   @override
   QueryBuilderInterface<T> select(List<String> columns) {
@@ -235,6 +277,7 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
   Future<List<T>> get() async {
     _applyDefaultWithCountIfNeeded();
     final sql = grammar.compileSelect(_getQueryComponents());
+    NPlusOneDetector.recordQuery(table, sql);
     final result = await connection.execute(sql, bindings);
 
     List<T> items;
@@ -313,23 +356,52 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
 
   @override
   Future<void> update(Map<String, dynamic> values) async {
+    await updateAffected(values);
+  }
+
+  @override
+  Future<int> updateAffected(Map<String, dynamic> values) async {
     final sql = grammar.compileUpdate(_getQueryComponents(), values);
-    final bindings = [..._fromBindings, ...values.values, ..._whereBindings];
-    await connection.execute(sql, bindings);
+    final castedValues = values.values.map(_castForDb);
+    final bindings = [..._fromBindings, ...castedValues, ..._whereBindings];
+    final result = await connection.execute(sql, bindings);
+    return result.affectedRows ?? 0;
   }
 
   @override
   Future<void> delete() async {
+    await deleteAffected();
+  }
+
+  @override
+  Future<int> deleteAffected() async {
     final sql = grammar.compileDelete(_getQueryComponents());
     final bindings = [..._fromBindings, ..._whereBindings];
-    await connection.execute(sql, bindings);
+    final result = await connection.execute(sql, bindings);
+    return result.affectedRows ?? 0;
   }
 
   Map<String, dynamic> _getQueryComponents() {
+    final effectiveWheres = List<Map<String, dynamic>>.from(_wheres);
+    final deletedAtColumn = _resolveSoftDeleteColumn();
+    if (deletedAtColumn != null &&
+        _softDeleteScopeMode != _SoftDeleteScopeMode.withTrashed) {
+      final qualifiedColumn = _joins.isNotEmpty
+          ? '$_table.$deletedAtColumn'
+          : deletedAtColumn;
+      effectiveWheres.add({
+        'type': _softDeleteScopeMode == _SoftDeleteScopeMode.onlyTrashed
+            ? 'NotNull'
+            : 'Null',
+        'column': qualifiedColumn,
+        'boolean': 'AND',
+      });
+    }
+
     return {
       'table': table,
       'columns': _columns,
-      'wheres': _wheres,
+      'wheres': effectiveWheres,
       'joins': _joins,
       'groups': _groups,
       'havings': _havings,
@@ -642,20 +714,22 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
     int size,
     Future<void> Function(List<T> items) callback,
   ) async {
-    int page = 1;
-    List<T> results;
-    do {
-      final q = clone();
-      q.skip((page - 1) * size).take(size);
+    await NPlusOneDetector.suppressEager(() async {
+      int page = 1;
+      List<T> results;
+      do {
+        final q = clone();
+        q.skip((page - 1) * size).take(size);
 
-      results = await q.get();
+        results = await q.get();
 
-      if (results.isNotEmpty) {
-        await callback(results);
-      }
+        if (results.isNotEmpty) {
+          await callback(results);
+        }
 
-      page++;
-    } while (results.length == size);
+        page++;
+      } while (results.length == size);
+    });
   }
 
   @override
@@ -729,6 +803,7 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
     q._with.addAll(_with);
     q._without.addAll(_without);
     q._withOnly.addAll(_withOnly);
+    q._softDeleteScopeMode = _softDeleteScopeMode;
     return q;
   }
 
@@ -947,6 +1022,15 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
     final sql = grammar.compileInsertMany(_getQueryComponents(), values);
     final bindings = values.expand((e) => e.values.map(_castForDb)).toList();
     final response = await connection.execute(sql, bindings);
+
+    if (response.data is List &&
+        (response.data as List).length == values.length) {
+      final rows = response.data as List;
+      if (rows.every((r) => r is Map && r['id'] is num)) {
+        return rows.map((r) => ((r as Map)['id'] as num).toInt()).toList();
+      }
+    }
+
     final startId = response.insertId ?? 0;
     return List.generate(values.length, (i) => startId + i);
   }
@@ -964,11 +1048,7 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
       uniqueBy,
       update,
     );
-    final bindings =
-        values.expand((e) => e.values).toList() +
-        (update != null
-            ? values.expand((e) => update.map((c) => e[c])).toList()
-            : []);
+    final bindings = values.expand((e) => e.values.map(_castForDb)).toList();
     final response = await connection.execute(sql, bindings);
     return response.affectedRows ?? 0;
   }
@@ -1647,9 +1727,13 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
   QueryBuilderInterface<T> orWhereNotLike(String column, String pattern) =>
       orWhere(column, 'NOT LIKE', pattern);
 
-  /// Casts a Dart value to a MySQL-compatible representation.
+  /// Casts a Dart value to a dialect-compatible database parameter.
   dynamic _castForDb(dynamic value) {
     if (value == null) return null;
+    if (grammar is PostgreSQLGrammar) {
+      if (value is DateTime) return value.toUtc();
+      return value;
+    }
     if (value is DateTime) {
       return value
           .toUtc()

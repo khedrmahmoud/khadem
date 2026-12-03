@@ -17,6 +17,9 @@ class MaxRule extends Rule implements RuleMessageParametersProvider {
   final num? _max;
   MaxRule([this._max]);
 
+  /// Returns the configured maximum value when constructed directly.
+  num? get maxValue => _max;
+
   @override
   String get signature => 'max:value';
 

@@ -3,8 +3,8 @@
 </div>
 
 <div align="center">
-  <img src="https://img.shields.io/badge/version-2.0.0-blue" alt="Version">
-  <img src="https://img.shields.io/badge/dart-%3E%3D3.0.0-blue" alt="Dart">
+  <img src="https://img.shields.io/badge/version-2.3.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/dart-%3E%3D3.10.0-blue" alt="Dart">
   <img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License">
 </div>
 
@@ -30,19 +30,21 @@ Khadem is a comprehensive backend framework built with Dart, designed for develo
 - 📝 **Migration System**: Database migration and seeding support
 
 ### Data & Storage
-- 🗄️ **Database Layer**: Support for MySQL with ORM capabilities
-- 💾 **Multiple Drivers**: MySQL, Redis, and extensible driver system
-- 🧵 **Queue System**: Background job processing with Redis support
-- 📁 **File Storage**: Flexible file upload and storage management
+- 🗄️ **Database Layer**: First-party PostgreSQL, MySQL, and SQLite drivers with connection pooling and read/write replica routing
+- 🧬 **ORM & Migrations**: Relationships, eager loading, soft deletes, optimistic locking, savepoints, N+1 detection, and lock-safe migrations
+- 🌱 **Smart Seeding**: Dependency-ordered seeders (`SeederDependencyResolver`), `FakeData`, `ModelFactory`, and `db:seed` tracking
+- 🧵 **Queue System**: Background job processing with Redis, file, and reactive isolate workers
+- 📁 **File Storage**: Flexible file upload and local/S3-compatible storage management
 
-### Security & Auth
-- 🔐 **JWT Authentication**: Secure token-based authentication system
-- 🛡️ **Middleware System**: Request/response middleware for security and processing
-- ✅ **Input Validation**: Comprehensive validation rules and error handling
-- 🔒 **Security Features**: Built-in protection against common web vulnerabilities
+### Security, APIs & Auth
+- 🔐 **Zero-Trust Auth**: JWT with refresh token rotation, TOTP MFA, PBKDF2 password hashing, `Gate`, and `Policy`
+- 📐 **Typed APIs & OpenAPI 3.1**: Strongly-typed `RequestDto` validation and automatic OpenAPI 3.1 / Swagger UI schema generation
+- 🛡️ **Middleware System**: Compression (`gzip`/`deflate`), CSRF, CORS, trusted proxies, distributed rate limiting, and security headers
+- ✅ **Input Validation**: Comprehensive validation rules with RFC 7807 Problem Details errors
 
 ### Production Ready
-- 📈 **Caching**: Multiple caching drivers (Redis, memory-based)
+- 🔒 **TLS & Rolling Restarts**: Native TLS/ALPN (`TlsConfig`), graceful request draining, and zero-downtime `ServerCluster` restarts
+- 📈 **Caching**: Multiple caching drivers (Redis, file, memory-based)
 - ⏰ **Task Scheduling**: Background job scheduling and processing
 - 📝 **Logging**: Structured logging with multiple output formats
 
@@ -57,9 +59,9 @@ dart pub global activate khadem
 ```
 
 ### Requirements
-- **Dart SDK**: >=3.8.0
+- **Dart SDK**: >=3.10.0
 - **Supported Platforms**: Windows, macOS, Linux
-- **Database**: MySQL (optional)
+- **Database**: PostgreSQL, MySQL, or SQLite (optional)
 - **Cache**: Redis (optional)
 
 ---

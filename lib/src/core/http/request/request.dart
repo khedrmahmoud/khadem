@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../../openapi/request_dto.dart';
 import '../cookie.dart';
 import 'body_parser.dart';
 import 'request_headers.dart';
@@ -237,6 +238,9 @@ class Request {
     Map<String, dynamic> data,
     Map<String, dynamic> rules,
   ) => _validator.validateData(data, rules);
+
+  /// Validates the incoming request against [dto] and hydrates a typed instance.
+  Future<T> validateDto<T>(RequestDto<T> dto) => dto.parse(this);
 
   // ===== Path Parameters =====
 
