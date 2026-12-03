@@ -10,12 +10,14 @@ import '../../../../contracts/database/schema_builder.dart';
 import '../../../../support/exceptions/database_exception.dart';
 import '../../query/grammars/sqlite_grammar.dart';
 import '../../query/query_builder.dart';
+import '../../utils/database_identifier.dart';
 import 'sqlite_schema_builder.dart';
 
 /// Concrete implementation of [DatabaseConnection] for SQLite using `sqlite3` package.
-class SQLiteConnection implements DatabaseConnection {
+class SQLiteConnection implements SavepointConnection {
   final String _path;
   Database? _db;
+  int _transactionDepth = 0;
 
   SQLiteConnection(Map<String, dynamic> config)
     : _path = config['database'] ?? 'khadem.db';
@@ -55,6 +57,7 @@ class SQLiteConnection implements DatabaseConnection {
   Future<void> disconnect() async {
     _db?.dispose();
     _db = null;
+    _transactionDepth = 0;
   }
 
   @override
@@ -158,22 +161,79 @@ class SQLiteConnection implements DatabaseConnection {
   }
 
   // ===========================================================================
-  // Transactions
+  // Transactions & Savepoints
   // ===========================================================================
 
   @override
+  bool get inTransaction => _transactionDepth > 0;
+
+  @override
+  int get transactionDepth => _transactionDepth;
+
+  @override
   Future<void> beginTransaction() async {
-    await unprepared('BEGIN TRANSACTION');
+    if (_transactionDepth == 0) {
+      await unprepared('BEGIN TRANSACTION');
+      _transactionDepth = 1;
+      return;
+    }
+
+    final savepointName = 'khadem_sp_$_transactionDepth';
+    await savepoint(savepointName);
+    _transactionDepth++;
   }
 
   @override
   Future<void> commit() async {
-    await unprepared('COMMIT');
+    if (_transactionDepth <= 0) {
+      return;
+    }
+
+    if (_transactionDepth == 1) {
+      await unprepared('COMMIT');
+      _transactionDepth = 0;
+      return;
+    }
+
+    _transactionDepth--;
+    final savepointName = 'khadem_sp_$_transactionDepth';
+    await releaseSavepoint(savepointName);
   }
 
   @override
   Future<void> rollBack() async {
-    await unprepared('ROLLBACK');
+    if (_transactionDepth <= 0) {
+      return;
+    }
+
+    if (_transactionDepth == 1) {
+      await unprepared('ROLLBACK');
+      _transactionDepth = 0;
+      return;
+    }
+
+    _transactionDepth--;
+    final savepointName = 'khadem_sp_$_transactionDepth';
+    await rollbackToSavepoint(savepointName);
+    await releaseSavepoint(savepointName);
+  }
+
+  @override
+  Future<void> savepoint(String name) async {
+    final safeName = DatabaseIdentifier.validateSavepointName(name);
+    await unprepared('SAVEPOINT $safeName');
+  }
+
+  @override
+  Future<void> rollbackToSavepoint(String name) async {
+    final safeName = DatabaseIdentifier.validateSavepointName(name);
+    await unprepared('ROLLBACK TO SAVEPOINT $safeName');
+  }
+
+  @override
+  Future<void> releaseSavepoint(String name) async {
+    final safeName = DatabaseIdentifier.validateSavepointName(name);
+    await unprepared('RELEASE SAVEPOINT $safeName');
   }
 
   @override
@@ -189,15 +249,20 @@ class SQLiteConnection implements DatabaseConnection {
       await connect();
     }
 
+    final isRoot = _transactionDepth == 0;
     try {
-      // SQLite isolation levels are handled differently (DEFERRED, IMMEDIATE, EXCLUSIVE)
-      // We can map standard levels or just use BEGIN
-      if (isolationLevel != null) {
-        // SQLite doesn't support SET TRANSACTION ISOLATION LEVEL standard syntax easily
-        // We'll ignore for now or map 'SERIALIZABLE' to 'BEGIN EXCLUSIVE' etc.
+      if (isRoot && isolationLevel != null) {
+        // SQLite handles isolation at database/WAL level; begin immediately if exclusive
+        if (isolationLevel.toUpperCase() == 'SERIALIZABLE') {
+          await unprepared('BEGIN EXCLUSIVE TRANSACTION');
+          _transactionDepth = 1;
+        } else {
+          await beginTransaction();
+        }
+      } else {
+        await beginTransaction();
       }
 
-      await beginTransaction();
       final result = await callback();
       await commit();
 
@@ -210,7 +275,9 @@ class SQLiteConnection implements DatabaseConnection {
       try {
         await rollBack();
       } catch (_) {
-        // Ignore rollback errors
+        if (isRoot) {
+          _transactionDepth = 0;
+        }
       }
 
       if (onFailure != null) await onFailure(e);

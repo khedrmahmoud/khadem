@@ -1,4 +1,5 @@
 import '../model_base/khadem_model.dart';
+import 'n_plus_one_detector.dart';
 import 'relation_meta.dart';
 import 'with.dart';
 
@@ -135,12 +136,12 @@ class EagerLoader {
   ) async {
     if (models.isEmpty) return;
 
-    final parsed = parseRelations(relations);
-    for (final meta in parsed) {
-      final relationName = meta.key;
-      final firstModel = models.first;
+    await NPlusOneDetector.suppressEager(() async {
+      final parsed = parseRelations(relations);
+      for (final meta in parsed) {
+        final relationName = meta.key;
+        final firstModel = models.first;
 
-      try {
         final relationObj = (firstModel as HasRelations).relation(relationName);
 
         relationObj.addEagerConstraints(models);
@@ -159,9 +160,7 @@ class EagerLoader {
         if (meta.nested.isNotEmpty) {
           await loadRelations(results.cast<KhademModel>(), meta.nested);
         }
-      } catch (e) {
-        rethrow;
       }
-    }
+    });
   }
 }

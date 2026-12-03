@@ -13,6 +13,7 @@ export '../src/core/database/orm/eager_loader.dart';
 export '../src/core/database/orm/model_events.dart';
 export '../src/core/database/orm/model_lifecycle.dart';
 export '../src/core/database/orm/model_reflector.dart';
+export '../src/core/database/orm/n_plus_one_detector.dart';
 // Observers
 export '../src/core/database/orm/observers/model_observer.dart';
 export '../src/core/database/orm/observers/observer_registry.dart';
@@ -37,6 +38,7 @@ export '../src/core/database/orm/relations/relation.dart';
 // Traits
 export '../src/core/database/orm/traits/has_slug.dart';
 export '../src/core/database/orm/traits/has_translations.dart';
+export '../src/core/database/orm/traits/optimistic_locking.dart';
 export '../src/core/database/orm/traits/orm_traits.dart';
 export '../src/core/database/orm/traits/query_scopes.dart';
 export '../src/core/database/orm/traits/soft_deletes.dart';

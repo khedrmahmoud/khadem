@@ -1,3 +1,4 @@
+import '../../../../contracts/database/query_builder_interface.dart';
 import '../../model_base/concerns/has_attributes.dart';
 import '../../model_base/concerns/has_events.dart';
 import '../../model_base/concerns/interacts_with_database.dart';
@@ -5,8 +6,23 @@ import '../model_lifecycle.dart';
 
 mixin SoftDeletes<T>
     on InteractsWithDatabase<T>, HasAttributes<T>, HasEvents<T> {
+  bool _inRestoreSave = false;
+
+  /// Whether automatic `deleted_at IS NULL` query scoping is enabled.
+  bool get softDeleteScopeEnabled => true;
+
   /// The name of the "deleted at" column
   String get deletedAtColumn => 'deleted_at';
+
+  @override
+  QueryBuilderInterface<T> get query =>
+      _inRestoreSave ? super.query.withTrashed() : super.query;
+
+  /// Returns a query builder that includes soft-deleted rows.
+  QueryBuilderInterface<T> queryWithTrashed() => super.query.withTrashed();
+
+  /// Returns a query builder restricted to soft-deleted rows only.
+  QueryBuilderInterface<T> queryOnlyTrashed() => super.query.onlyTrashed();
 
   /// Get the deleted_at value
   DateTime? get deletedAt {
@@ -45,9 +61,14 @@ mixin SoftDeletes<T>
 
     deletedAt = null;
     if (touch) {
-      await save();
+      _inRestoreSave = true;
+      try {
+        await save();
+      } finally {
+        _inRestoreSave = false;
+      }
     } else {
-      await query.where(primaryKey, '=', getKey()).update({
+      await super.query.withTrashed().where(primaryKey, '=', getKey()).update({
         deletedAtColumn: null,
       });
       (this as HasAttributes).syncOriginal();
@@ -63,7 +84,10 @@ mixin SoftDeletes<T>
       return false;
     }
 
-    await super.delete();
+    if (exists) {
+      await super.query.withTrashed().where(primaryKey, '=', getKey()).delete();
+      exists = false;
+    }
 
     await fireModelEvent(ModelLifecycle.forceDeleted, halt: false);
     return true;

@@ -567,8 +567,23 @@ abstract class QueryBuilderInterface<T> {
   /// Updates rows matching where conditions.
   Future<void> update(Map<String, dynamic> data);
 
+  /// Updates rows matching where conditions and returns the affected row count.
+  Future<int> updateAffected(Map<String, dynamic> data);
+
   /// Deletes rows matching where conditions.
   Future<void> delete();
+
+  /// Deletes rows matching where conditions and returns the affected row count.
+  Future<int> deleteAffected();
+
+  /// Includes soft-deleted records in the query results.
+  QueryBuilderInterface<T> withTrashed();
+
+  /// Restricts the query results to only soft-deleted records.
+  QueryBuilderInterface<T> onlyTrashed();
+
+  /// Excludes soft-deleted records from the query results (default).
+  QueryBuilderInterface<T> withoutTrashed();
 
   // ---------------------------- Extras ----------------------------
 
