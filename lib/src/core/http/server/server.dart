@@ -5,6 +5,7 @@ import '../../routing/router.dart';
 import 'server_lifecycle.dart';
 import 'server_middleware.dart';
 import 'server_static.dart';
+import 'tls_config.dart';
 
 /// Core HTTP server for Khadem.
 ///
@@ -119,14 +120,48 @@ class Server {
     }
   }
 
-  /// Start the HTTP server on [port] and optional [host].
-  Future<void> start({int port = 8080, String? host}) async {
+  /// Bound port once started, or `null` when stopped.
+  int? get port => _serverLifecycle.port;
+
+  /// Whether the server is actively bound and listening.
+  bool get isListening => _serverLifecycle.isListening;
+
+  /// Whether the server is bound with native TLS (`https`).
+  bool get isSecure => _serverLifecycle.isSecure;
+
+  /// Number of requests currently in flight.
+  int get activeRequests => _serverLifecycle.activeRequests;
+
+  /// Start the HTTP or HTTPS ([tls]) server on [port] and optional [host].
+  Future<void> start({
+    int port = 8080,
+    String? host,
+    TlsConfig? tls,
+    bool handleSignals = true,
+    void Function(int boundPort)? onListening,
+  }) async {
     _injectDevEndpoints();
-    await _serverLifecycle.start(port: port, host: host);
+    await _serverLifecycle.start(
+      port: port,
+      host: host,
+      tls: tls,
+      handleSignals: handleSignals,
+      onListening: onListening,
+    );
+  }
+
+  /// Gracefully drains active requests up to [drainTimeout] and closes the server.
+  Future<void> gracefulStop({
+    Duration drainTimeout = const Duration(seconds: 10),
+  }) async {
+    await _serverLifecycle.gracefulStop(drainTimeout: drainTimeout);
   }
 
   /// Stop the HTTP server.
-  Future<void> stop() async {
-    await _serverLifecycle.stop();
+  Future<void> stop({
+    bool force = false,
+    Duration drainTimeout = const Duration(seconds: 10),
+  }) async {
+    await _serverLifecycle.stop(force: force, drainTimeout: drainTimeout);
   }
 }
