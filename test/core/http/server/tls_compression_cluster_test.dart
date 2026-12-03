@@ -381,6 +381,7 @@ void main() {
             port,
             '/health',
           );
+          req.persistentConnection = false;
           final res = await req.close();
           expect(res.statusCode, equals(200));
           final json =
@@ -400,6 +401,7 @@ void main() {
                   port,
                   '/health',
                 );
+                r.persistentConnection = false;
                 final resp = await r.close();
                 await resp.drain<void>();
                 if (resp.statusCode != 200) {
