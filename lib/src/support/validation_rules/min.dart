@@ -17,6 +17,9 @@ class MinRule extends Rule implements RuleMessageParametersProvider {
   final num? _min;
   MinRule([this._min]);
 
+  /// Returns the configured minimum value when constructed directly.
+  num? get minValue => _min;
+
   @override
   String get signature => 'min:value';
 

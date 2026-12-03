@@ -13,6 +13,9 @@ class RegexRule extends Rule {
   final String? _pattern;
   RegexRule([this._pattern]);
 
+  /// Returns the configured pattern when constructed directly.
+  String? get pattern => _pattern;
+
   @override
   String get signature => 'regex:pattern';
 
