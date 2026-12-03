@@ -76,6 +76,15 @@ abstract class QueueJob {
   /// Default is 'default'.
   String get queue => 'default';
 
+  /// Optional: Whether this job should be executed in a dedicated Dart Isolate.
+  ///
+  /// Ideal for CPU-intensive tasks such as image resizing, compression,
+  /// PDF generation, report processing, or cryptographic hashing.
+  /// When true, the queue worker executes the job via `Isolate.run`, ensuring
+  /// zero CPU lag on the server's main HTTP / WebSocket event loop.
+  /// Default is false.
+  bool get runInIsolate => false;
+
   /// Returns the job data as a JSON-encoded string.
   Map<String, dynamic> toJson() {
     return {
@@ -85,6 +94,13 @@ abstract class QueueJob {
       'shouldRetry': shouldRetry,
       'timeout': timeout?.inSeconds,
       'queue': queue,
+      'runInIsolate': runInIsolate,
     };
   }
+}
+
+/// Mixin to mark a [QueueJob] to run in a dedicated Dart Isolate via `Isolate.run`.
+mixin ShouldRunInIsolate on QueueJob {
+  @override
+  bool get runInIsolate => true;
 }

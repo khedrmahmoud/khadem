@@ -9,7 +9,7 @@ class VersionCommand extends KhademCommand {
   @override
   String get description => 'Display the Khadem CLI version information.';
 
-  VersionCommand({required super.logger}) {}
+  VersionCommand({required super.logger});
 
   @override
   Future<void> handle(List<String> args) async {
@@ -24,5 +24,6 @@ class VersionCommand extends KhademCommand {
     logger.info('');
     logger.info('💡 For help, run: khadem --help');
     logger.info('📚 Documentation: ${metadata.documentation}');
+    succeed();
   }
 }

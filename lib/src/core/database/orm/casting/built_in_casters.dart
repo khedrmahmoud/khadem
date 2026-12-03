@@ -258,7 +258,24 @@ class DateTimeCast extends AttributeCaster<DateTime> {
   DateTime? get(dynamic value) {
     if (value == null) return null;
     if (value is DateTime) return value;
-    if (value is String) return DateTime.tryParse(value);
+    if (value is String) {
+      final dt = DateTime.tryParse(value);
+      if (dt == null) return null;
+      if (dt.isUtc) return dt;
+      // Stored format is 'YYYY-MM-DD HH:MM:SS' (always UTC, Z stripped by
+      // set()). Dart's parser interprets a bare datetime as local time, so
+      // reconstruct bare timestamps as UTC without altering zoned inputs.
+      return DateTime.utc(
+        dt.year,
+        dt.month,
+        dt.day,
+        dt.hour,
+        dt.minute,
+        dt.second,
+        dt.millisecond,
+        dt.microsecond,
+      );
+    }
     return null;
   }
 

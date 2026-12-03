@@ -124,6 +124,8 @@ class CoreServiceProvider extends ServiceProvider {
     storageManager.fromConfig(config.section('storage') ?? {});
 
     Lang.use(container.resolve<LangProvider>());
+    final fallbackLocale = envSystem.getOrDefault('APP_FALLBACK_LOCALE', 'en');
+    Lang.setFallbackLocale(fallbackLocale);
     Lang.setGlobalLocale(envSystem.getOrDefault('APP_LOCALE', 'en'));
 
     final logger = container.resolve<Logger>();

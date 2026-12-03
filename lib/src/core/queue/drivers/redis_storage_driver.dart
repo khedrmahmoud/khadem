@@ -230,7 +230,7 @@ class RedisStorageDriver extends BaseQueueDriver {
     }
   }
 
-  Future<void> _processNextJob(Command command) async {
+  Future<bool> _processNextJob(Command command) async {
     try {
       // Pop job from queue (blocking with 1 second timeout)
       final result = await command.send_object([
@@ -239,7 +239,7 @@ class RedisStorageDriver extends BaseQueueDriver {
         '1', // 1 second timeout
       ]);
 
-      if (result is! List || result.length < 2) return;
+      if (result is! List || result.length < 2) return false;
 
       final jobJson = _asString(result[1]);
       if (jobJson == null || jobJson.isEmpty) {
@@ -324,8 +324,10 @@ class RedisStorageDriver extends BaseQueueDriver {
         final depth = await _getQueueDepth();
         metrics!.recordQueueDepth(depth);
       }
+      return true;
     } catch (e) {
       print('⚠️ Redis queue processing error: $e');
+      return false;
     }
   }
 

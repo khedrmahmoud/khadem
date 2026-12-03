@@ -3,7 +3,8 @@
 .dart_tool/
 tools/
 khadem_docs/
-packages/
+packages/*
+!packages/s3_storage/
 extensions/
 build/
 *.log

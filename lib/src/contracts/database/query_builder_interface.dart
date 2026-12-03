@@ -521,6 +521,9 @@ abstract class QueryBuilderInterface<T> {
   /// Adds ORDER BY clause.
   QueryBuilderInterface<T> orderBy(String column, {String direction = 'ASC'});
 
+  /// Adds a raw ORDER BY clause.
+  QueryBuilderInterface<T> orderByRaw(String sql);
+
   /// Adds GROUP BY clause.
   QueryBuilderInterface<T> groupBy(String column);
 

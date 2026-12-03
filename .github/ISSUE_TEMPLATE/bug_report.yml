@@ -1,0 +1,67 @@
+name: Bug Report
+description: Report a reproducible bug in the Khadem framework
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please provide accurate details so we can reproduce and fix it quickly.
+        **If this is a security vulnerability, STOP and report it privately via Security Advisories.**
+  - type: input
+    id: khadem_version
+    attributes:
+      label: Khadem Version
+      description: Version from your pubspec.yaml / pubspec.lock
+      placeholder: e.g. 2.1.0
+    validations:
+      required: true
+  - type: input
+    id: dart_version
+    attributes:
+      label: Dart SDK Version
+      description: Output of `dart --version`
+      placeholder: e.g. 3.8.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - Docker / Container
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the Bug
+      description: Clear and concise summary of what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal code snippet or CLI steps to reproduce the issue.
+      value: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Stack Trace
+      description: Remove any secrets, tokens, or credentials before pasting.
+      render: shell

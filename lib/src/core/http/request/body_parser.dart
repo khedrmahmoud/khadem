@@ -129,10 +129,19 @@ class BodyParser {
         if (name == null) continue;
 
         if (disposition['filename'] != null) {
-          final filename = disposition['filename']!;
+          var filename = disposition['filename']!;
+          // RFC 7578: Strip any path components (both / and \) sent by clients
+          filename = filename.split(RegExp(r'[/\\]')).last.trim();
+          if (filename.isEmpty) {
+            filename = 'upload_${DateTime.now().millisecondsSinceEpoch}';
+          }
           final uniqueId = DateTime.now().microsecondsSinceEpoch;
+          final sanitizedDiskName = filename.replaceAll(
+            RegExp(r'[^\w\.-]'),
+            '_',
+          );
           final tempFile = File(
-            '${Directory.systemTemp.path}/khadem_upload_${uniqueId}_$filename',
+            '${Directory.systemTemp.path}/khadem_upload_${uniqueId}_$sanitizedDiskName',
           );
           final sink = tempFile.openWrite();
 

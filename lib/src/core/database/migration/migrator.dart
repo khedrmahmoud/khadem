@@ -1,9 +1,15 @@
+import 'dart:convert';
+
 import '../../../application/khadem.dart';
 import '../../../contracts/database/migration_file.dart';
 import '../../../contracts/database/schema_builder.dart';
 import '../../../support/exceptions/database_exception.dart';
 import '../database.dart';
 import '../database_drivers/sqlite/sqlite_connection.dart';
+import '../schema/blueprint.dart';
+import '../schema/recording_schema_builder.dart';
+import '../schema/schema_inspector.dart';
+import '../schema/table_diff.dart';
 import '../utils/database_identifier.dart';
 
 class Migrator {
@@ -20,16 +26,68 @@ class Migrator {
     _migrations.addAll(migrations);
   }
 
-  /// Run the pending migrations.
+  /// Run pending migrations, and synchronize in-place schema changes for previously ran migrations.
   Future<void> upAll({bool step = false}) async {
     await _ensureDatabaseExists();
     await _ensureMigrationTable();
 
+    final inspector = SchemaInspector(manager.connection());
     final ran = await _ranMigrations();
     final batch = await _getNextBatchNumber();
 
     Khadem.logger.info('🚀 Starting migration process (Batch $batch)...');
 
+    // -------------------------------------------------------------------------
+    // Phase 1: In-Place Migration Synchronization (Way 1)
+    // If the developer modified an already-ran migration file, detect schema diffs
+    // and alter the database table directly.
+    // -------------------------------------------------------------------------
+    int inPlaceUpdated = 0;
+    for (final migration in _migrations) {
+      if (!ran.contains(migration.name)) continue;
+
+      final recorder = RecordingSchemaBuilder();
+      await migration.up(recorder);
+
+      bool tableAltered = false;
+      final targetBlueprints = [
+        ...recorder.createdTables,
+        ...recorder.alteredTables,
+      ];
+
+      for (final blueprint in targetBlueprints) {
+        final tableName = blueprint.table;
+        if (!await inspector.hasTable(tableName)) continue;
+
+        final actualCols = await inspector.getTableColumns(tableName);
+        final diff = TableDiff.calculate(blueprint, actualCols);
+
+        if (diff.hasChanges) {
+          Khadem.logger.info(
+            '🔄 In-place schema changes detected in [${migration.name}] for table "$tableName"',
+          );
+          _applyTableDiff(tableName, diff);
+          await _executeSchemaQueries();
+          tableAltered = true;
+        }
+      }
+
+      if (tableAltered) {
+        await manager
+            .table('migrations')
+            .where('name', '=', migration.name)
+            .update({'migrated_at': DateTime.now().toUtc()});
+        Khadem.logger.info(
+          '✅ Synchronized table with modified migration: ${migration.name}',
+        );
+        inPlaceUpdated++;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 2: Pending Migrations Execution (Way 2 & Standard)
+    // If a new migration file targets an existing table, auto-convert CREATE to ALTER.
+    // -------------------------------------------------------------------------
     int count = 0;
     for (final migration in _migrations) {
       if (ran.contains(migration.name)) {
@@ -40,9 +98,61 @@ class Migrator {
       final startTime = DateTime.now();
 
       try {
-        await migration.up(schemaBuilder);
+        final recorder = RecordingSchemaBuilder();
+        await migration.up(recorder);
+
+        final alteredMeta = <String, Map<String, dynamic>>{};
+
+        // 1. Process tables defined via builder.create()
+        for (final blueprint in recorder.createdTables) {
+          final tableName = blueprint.table;
+          if (await inspector.hasTable(tableName)) {
+            // Table already exists! Convert CREATE to ALTER TABLE
+            Khadem.logger.info(
+              'ℹ️ Table "$tableName" already exists. Converting CREATE to ALTER TABLE for [${migration.name}].',
+            );
+            final actualCols = await inspector.getTableColumns(tableName);
+            final diff = TableDiff.calculate(blueprint, actualCols);
+            _applyTableDiff(tableName, diff);
+
+            final addedNames = diff.addedColumns.map((c) => c.name).toList();
+            alteredMeta[tableName] = {
+              'added_columns': addedNames,
+              'is_auto_alter': true,
+            };
+          } else {
+            // Normal table creation
+            schemaBuilder.create(tableName, (table) {
+              _copyBlueprint(blueprint, table);
+            });
+          }
+        }
+
+        // 2. Process tables defined via builder.table() / builder.alter()
+        for (final blueprint in recorder.alteredTables) {
+          final tableName = blueprint.table;
+          schemaBuilder.table(tableName, (table) {
+            _copyBlueprint(blueprint, table);
+          });
+
+          final addedNames = blueprint.columns.map((c) => c.name).toList();
+          alteredMeta[tableName] = {
+            'added_columns': addedNames,
+            'is_auto_alter': false,
+          };
+        }
+
+        // 3. Process dropped tables
+        for (final tableName in recorder.droppedTables) {
+          schemaBuilder.drop(tableName);
+        }
+
         await _executeSchemaQueries();
-        await _markAsRan(migration.name, batch);
+
+        final metaJson = alteredMeta.isNotEmpty
+            ? jsonEncode({'altered_tables': alteredMeta})
+            : null;
+        await _markAsRan(migration.name, batch, meta: metaJson);
 
         final duration = DateTime.now().difference(startTime).inMilliseconds;
         Khadem.logger.info('✅ Migrated:  ${migration.name} (${duration}ms)');
@@ -56,10 +166,12 @@ class Migrator {
       }
     }
 
-    if (count == 0) {
+    if (count == 0 && inPlaceUpdated == 0) {
       Khadem.logger.info('✨ Nothing to migrate.');
     } else {
-      Khadem.logger.info('🎉 Successfully ran $count migrations.');
+      Khadem.logger.info(
+        '🎉 Migration complete: $count new migration(s) ran, $inPlaceUpdated in-place schema(s) updated.',
+      );
     }
   }
 
@@ -75,42 +187,97 @@ class Migrator {
     Khadem.logger.info('Rolling back migrations...');
 
     for (final migrationRecord in ran) {
-      final name = migrationRecord['name'] as String;
-      final migration = _findMigration(name);
-
-      Khadem.logger.info('⚙️ Rolling back: $name');
-      final startTime = DateTime.now();
-
-      try {
-        await migration.down(schemaBuilder);
-        await _executeSchemaQueries();
-        await _removeFromRan(name);
-
-        final duration = DateTime.now().difference(startTime).inMilliseconds;
-        Khadem.logger.info('✅ Rolled back: $name (${duration}ms)');
-      } catch (e) {
-        Khadem.logger.error('❌ Rollback failed: $name');
-        Khadem.logger.error(e.toString());
-        rethrow;
-      }
+      await _rollbackSingleRecord(migrationRecord);
     }
   }
 
-  /// Reset all migrations.
+  /// Reset all migrations in reverse order.
   Future<void> reset() async {
     Khadem.logger.warning('⚠️ Resetting all migrations...');
-    final ran = await _ranMigrations();
+    final ran = await _getMigrationsToRollback(0);
 
-    // Rollback in reverse order
-    for (final name in ran.reversed) {
-      final migration = _findMigration(name);
-      Khadem.logger.info('⚙️ Rolling back: $name');
-      await migration.down(schemaBuilder);
-      await _executeSchemaQueries();
-      await _removeFromRan(name);
+    for (final migrationRecord in ran) {
+      await _rollbackSingleRecord(migrationRecord);
     }
 
     Khadem.logger.info('✅ Database reset completed.');
+  }
+
+  /// Helper to safely rollback a single migration record.
+  Future<void> _rollbackSingleRecord(
+    Map<String, dynamic> migrationRecord,
+  ) async {
+    final name = migrationRecord['name'] as String;
+    final migration = _findMigration(name);
+
+    Khadem.logger.info('⚙️ Rolling back: $name');
+    final startTime = DateTime.now();
+
+    try {
+      final metaRaw = migrationRecord['meta'];
+      final meta = metaRaw != null && metaRaw.toString().isNotEmpty
+          ? (jsonDecode(metaRaw.toString()) as Map<String, dynamic>)
+          : null;
+      final alteredTables = meta?['altered_tables'] as Map<String, dynamic>?;
+
+      final recorder = RecordingSchemaBuilder();
+      await migration.down(recorder);
+
+      // 1. Process dropped tables in down()
+      for (final tableName in recorder.droppedTables) {
+        if (alteredTables != null && alteredTables.containsKey(tableName)) {
+          // This was an alter migration on an existing table.
+          // DO NOT drop table! Safely drop only the columns that were added.
+          final addedCols = List<String>.from(
+            alteredTables[tableName]['added_columns'] ?? [],
+          );
+          if (addedCols.isNotEmpty) {
+            Khadem.logger.info(
+              '🛡️ Safe rollback: Dropping added columns (${addedCols.join(', ')}) from "$tableName" instead of dropping table.',
+            );
+            schemaBuilder.dropColumns(tableName, addedCols);
+          }
+        } else {
+          schemaBuilder.drop(tableName);
+        }
+      }
+
+      // 2. Process explicit table alterations in down()
+      for (final blueprint in recorder.alteredTables) {
+        final tableName = blueprint.table;
+        schemaBuilder.table(tableName, (table) {
+          _copyBlueprint(blueprint, table);
+        });
+      }
+
+      // 3. Fallback: If down() was empty but alteredTables has added columns, drop them
+      if (alteredTables != null &&
+          recorder.droppedTables.isEmpty &&
+          recorder.alteredTables.isEmpty) {
+        for (final entry in alteredTables.entries) {
+          final tableName = entry.key;
+          final addedCols = List<String>.from(
+            entry.value['added_columns'] ?? [],
+          );
+          if (addedCols.isNotEmpty) {
+            Khadem.logger.info(
+              '🛡️ Safe rollback: Dropping added columns (${addedCols.join(', ')}) from "$tableName".',
+            );
+            schemaBuilder.dropColumns(tableName, addedCols);
+          }
+        }
+      }
+
+      await _executeSchemaQueries();
+      await _removeFromRan(name);
+
+      final duration = DateTime.now().difference(startTime).inMilliseconds;
+      Khadem.logger.info('✅ Rolled back: $name (${duration}ms)');
+    } catch (e) {
+      Khadem.logger.error('❌ Rollback failed: $name');
+      Khadem.logger.error(e.toString());
+      rethrow;
+    }
   }
 
   /// Refresh the database (Reset + Up).
@@ -162,6 +329,59 @@ class Migrator {
     Khadem.logger.info('--------------------------------------------------\n');
   }
 
+  void _applyTableDiff(String tableName, TableDiff diff) {
+    if (!diff.hasChanges) return;
+
+    schemaBuilder.table(tableName, (table) {
+      for (final col in diff.addedColumns) {
+        table.raw(col);
+      }
+      for (final col in diff.modifiedColumns) {
+        table.raw(col..change());
+      }
+      for (final col in diff.droppedColumns) {
+        table.dropColumn(col);
+      }
+      for (final entry in diff.renamedColumns.entries) {
+        table.renameColumn(entry.key, entry.value);
+      }
+      for (final idx in diff.dropIndexes) {
+        table.dropIndex(idx);
+      }
+      for (final fk in diff.dropForeignKeys) {
+        table.dropForeign(fk);
+      }
+    });
+  }
+
+  void _copyBlueprint(Blueprint source, Blueprint target) {
+    target.isAlter = source.isAlter;
+    for (final col in source.columns) {
+      target.raw(col);
+    }
+    for (final col in source.dropColumns) {
+      target.dropColumn(col);
+    }
+    for (final entry in source.renameColumns.entries) {
+      target.renameColumn(entry.key, entry.value);
+    }
+    for (final idx in source.indexes) {
+      target.indexes.add(idx);
+    }
+    for (final u in source.uniques) {
+      target.uniques.add(u);
+    }
+    for (final idx in source.dropIndexes) {
+      target.dropIndex(idx);
+    }
+    for (final fk in source.dropForeignKeys) {
+      target.dropForeign(fk);
+    }
+    if (source.primaryKey != null) {
+      target.primaryKey = source.primaryKey;
+    }
+  }
+
   MigrationFile _findMigration(String name) {
     return _migrations.firstWhere(
       (m) => m.name == name,
@@ -175,22 +395,43 @@ class Migrator {
       table.string('name');
       table.integer('batch');
       table.timestamp('migrated_at').nullable();
+      table.text('meta').nullable();
     });
 
     await _executeSchemaQueries();
+
+    // Ensure 'meta' column exists on existing migrations table
+    try {
+      final inspector = SchemaInspector(manager.connection());
+      if (await inspector.hasTable('migrations')) {
+        final hasMeta = await inspector.hasColumn('migrations', 'meta');
+        if (!hasMeta) {
+          schemaBuilder.table('migrations', (table) {
+            table.text('meta').nullable();
+          });
+          await _executeSchemaQueries();
+        }
+      }
+    } catch (_) {
+      // Ignore if table check fails in transient environments
+    }
   }
 
   Future<int> _getNextBatchNumber() async {
     final result = await manager.table('migrations').max('batch');
-    return result + 1;
+    return result.toInt() + 1;
   }
 
-  Future<void> _markAsRan(String name, int batch) async {
-    await manager.table('migrations').insert({
+  Future<void> _markAsRan(String name, int batch, {String? meta}) async {
+    final data = <String, dynamic>{
       'name': name,
       'batch': batch,
       'migrated_at': DateTime.now().toUtc(),
-    });
+    };
+    if (meta != null) {
+      data['meta'] = meta;
+    }
+    await manager.table('migrations').insert(data);
   }
 
   Future<void> _removeFromRan(String name) async {
@@ -253,7 +494,6 @@ class Migrator {
   }
 
   Future<void> _dropAllTablesSQLite(SQLiteConnection connection) async {
-    // Disable foreign keys to avoid constraint violations during drop
     await connection.unprepared('PRAGMA foreign_keys = OFF');
 
     try {
@@ -278,7 +518,6 @@ class Migrator {
     schemaBuilder.queries.clear();
 
     for (final sql in queries) {
-      // Khadem.logger.info('📥 Executing: $sql');
       await manager.connection().execute(sql);
     }
   }
@@ -286,7 +525,6 @@ class Migrator {
   Future<void> _ensureDatabaseExists() async {
     final dbConnection = manager.connection();
 
-    // SQLite creates the database file automatically upon connection.
     if (dbConnection is SQLiteConnection) {
       return;
     }

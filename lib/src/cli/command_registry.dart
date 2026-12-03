@@ -25,6 +25,7 @@ import 'commands/creators/make_seeder_command.dart';
 import 'commands/creators/make_test_command.dart';
 import 'commands/creators/make_view_command.dart';
 import 'commands/new_command.dart';
+import 'commands/security_audit_command.dart';
 import 'commands/serve_command.dart';
 import 'commands/storage_link_command.dart';
 import 'commands/version_command.dart';
@@ -68,6 +69,7 @@ class CommandRegistry {
       BuildCommand(logger: logger),
       VersionCommand(logger: logger),
       StorageLinkCommand(logger: logger),
+      SecurityAuditCommand(logger: logger),
     ]);
   }
 
@@ -254,7 +256,7 @@ class CommandRegistry {
 
           if (await File(filePath).exists()) {
             final fileUri = Uri.file(filePath);
-            return currentMirrorSystem().isolate.loadUri(fileUri);
+            return await currentMirrorSystem().isolate.loadUri(fileUri);
           }
         }
       }

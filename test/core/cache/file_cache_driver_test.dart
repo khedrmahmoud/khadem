@@ -71,5 +71,11 @@ void main() {
 
       expect(await lockFile.exists(), isFalse);
     });
+
+    test('uses valid 0644 octal file permissions by default', () {
+      expect(driver.filePermissions.toRadixString(8).padLeft(3, '0'), '644');
+      // Owner read (0400) and write (0200) bits must be set.
+      expect(driver.filePermissions & 0x180, equals(0x180));
+    });
   });
 }

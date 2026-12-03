@@ -19,7 +19,8 @@ class ServerStaticHandler {
 
   /// Attempts to serve a file matching the request path.
   Future<bool> tryServe(Request req, Response res) async {
-    if (req.method != 'GET') return false;
+    final String method = req.method.toUpperCase();
+    if (method != 'GET' && method != 'HEAD') return false;
 
     String safePath;
     try {
@@ -90,6 +91,11 @@ class ServerStaticHandler {
         } catch (_) {
           // Ignore parsing errors
         }
+      }
+
+      if (method == 'HEAD') {
+        await res.raw.response.close();
+        return true;
       }
 
       await res.raw.response.addStream(file.openRead());

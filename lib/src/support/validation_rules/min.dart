@@ -18,7 +18,7 @@ class MinRule extends Rule implements RuleMessageParametersProvider {
   MinRule([this._min]);
 
   @override
-  String get signature => 'min';
+  String get signature => 'min:value';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {

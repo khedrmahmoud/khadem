@@ -88,9 +88,9 @@ class DistinctRule extends Rule {
 ///
 /// Examples:
 /// - `min_items:1`
-class MinItemsRule extends Rule {
+class MinItemsRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'min_items';
+  String get signature => 'min_items:count';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -107,6 +107,13 @@ class MinItemsRule extends Rule {
 
   @override
   String message(ValidationContext context) => 'min_items_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    if (args.isEmpty) return const {};
+    return {'min': args[0]};
+  }
 }
 
 /// Validates that the array has at most [maxCount] items.
@@ -115,9 +122,9 @@ class MinItemsRule extends Rule {
 ///
 /// Examples:
 /// - `max_items:10`
-class MaxItemsRule extends Rule {
+class MaxItemsRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'max_items';
+  String get signature => 'max_items:count';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -134,17 +141,24 @@ class MaxItemsRule extends Rule {
 
   @override
   String message(ValidationContext context) => 'max_items_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    if (args.isEmpty) return const {};
+    return {'max': args[0]};
+  }
 }
 
 /// Validates that the field's value exists in another field's array.
 ///
-/// Signature: `in_array:otherField`
+/// Signature: `in_array:values`
 ///
 /// Examples:
 /// - `in_array:allowed_ids`
 class InArrayRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'in_array';
+  String get signature => 'in_array:values';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -174,13 +188,13 @@ class InArrayRule extends Rule implements RuleMessageParametersProvider {
 
 /// Validates that the field's value does not exist in another field's array.
 ///
-/// Signature: `not_in_array:otherField`
+/// Signature: `not_in_array:values`
 ///
 /// Examples:
 /// - `not_in_array:banned_ids`
 class NotInArrayRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'not_in_array';
+  String get signature => 'not_in_array:values';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -214,9 +228,9 @@ class NotInArrayRule extends Rule implements RuleMessageParametersProvider {
 ///
 /// Examples:
 /// - `subset:admin,user,guest`
-class SubsetRule extends Rule {
+class SubsetRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'subset';
+  String get signature => 'subset:values';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -233,4 +247,11 @@ class SubsetRule extends Rule {
 
   @override
   String message(ValidationContext context) => 'subset_validation';
+
+  @override
+  Map<String, dynamic> messageParameters(ValidationContext context) {
+    final args = context.parameters;
+    if (args.isEmpty) return const {};
+    return {'values': args};
+  }
 }

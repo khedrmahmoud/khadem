@@ -120,7 +120,7 @@ class FileStorageDriver extends BaseQueueDriver {
   }
 
   @override
-  Future<void> process() async {
+  Future<bool> process() async {
     JobContext? readyJob;
 
     await _lock.protect(() async {
@@ -133,7 +133,7 @@ class FileStorageDriver extends BaseQueueDriver {
       }
     });
 
-    if (readyJob == null) return;
+    if (readyJob == null) return false;
 
     try {
       await executeJob(readyJob!);
@@ -151,6 +151,7 @@ class FileStorageDriver extends BaseQueueDriver {
           metrics!.recordQueueDepth(_memoryCache.length);
         }
       });
+      return true;
     }
   }
 

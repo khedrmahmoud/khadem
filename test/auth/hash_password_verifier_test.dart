@@ -59,13 +59,15 @@ void main() {
         expect(result, isA<String>());
       });
 
-      test('should return consistent hashes for same password', () async {
+      test('should return unique salted hashes that both verify', () async {
         const password = 'testPassword123';
 
         final hash1 = await verifier.hash(password);
         final hash2 = await verifier.hash(password);
 
-        expect(hash1, equals(hash2));
+        expect(hash1, isNot(equals(hash2)));
+        expect(await verifier.verify(password, hash1), isTrue);
+        expect(await verifier.verify(password, hash2), isTrue);
       });
 
       test('should return different hashes for different passwords', () async {
@@ -104,20 +106,20 @@ void main() {
         expect(result, isTrue);
       });
 
-      test('should return false for hashes longer than 60 characters', () {
-        final longHash = 'a' * 61; // 61 characters
+      test('should return false for current PBKDF2 hash', () async {
+        final pbkdf2Hash = await verifier.hash('testPassword123');
 
-        final result = verifier.needsRehash(longHash);
+        final result = verifier.needsRehash(pbkdf2Hash);
 
         expect(result, isFalse);
       });
 
-      test('should return false for hashes exactly 60 characters', () {
-        final sixtyCharHash = 'a' * 60; // 60 characters
+      test('should return true for legacy SHA-256 hex hash', () {
+        final legacySha256 = 'a' * 64;
 
-        final result = verifier.needsRehash(sixtyCharHash);
+        final result = verifier.needsRehash(legacySha256);
 
-        expect(result, isFalse);
+        expect(result, isTrue);
       });
 
       test('should return true for empty hash', () {

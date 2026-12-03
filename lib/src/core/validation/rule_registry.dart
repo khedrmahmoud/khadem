@@ -9,6 +9,7 @@ class ValidationRuleRepository {
     'min': MinRule(),
     'max': MaxRule(),
     'int': IntRule(),
+    'integer': IntRule(),
     'bool': BoolRule(),
     'in': InRule(),
     'numeric': NumericRule(),

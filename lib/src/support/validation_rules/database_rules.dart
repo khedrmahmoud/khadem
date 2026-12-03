@@ -27,7 +27,8 @@ class UniqueRule extends Rule {
   ]);
 
   @override
-  String get signature => 'unique';
+  String get signature =>
+      'unique:table,column,except,idColumn,extraCol,extraVal...';
 
   @override
   FutureOr<bool> passes(ValidationContext context) async {
@@ -123,7 +124,7 @@ class ExistsRule extends Rule {
   ExistsRule([this._table, this._column]);
 
   @override
-  String get signature => 'exists';
+  String get signature => 'exists:table,column,extraCol,extraVal...';
 
   @override
   FutureOr<bool> passes(ValidationContext context) async {

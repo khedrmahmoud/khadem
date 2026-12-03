@@ -8,6 +8,21 @@ class Blueprint {
   final List<IndexDefinition> uniques = [];
   IndexDefinition? primaryKey;
 
+  /// Whether this blueprint represents an ALTER operation on an existing table.
+  bool isAlter = false;
+
+  /// Columns to be dropped in an ALTER operation.
+  final List<String> dropColumns = [];
+
+  /// Columns to be renamed in an ALTER operation (fromName -> toName).
+  final Map<String, String> renameColumns = {};
+
+  /// Indexes to be dropped.
+  final List<String> dropIndexes = [];
+
+  /// Foreign keys to be dropped.
+  final List<String> dropForeignKeys = [];
+
   Blueprint(this.table);
 
   /// Primary Auto-Increment ID
@@ -355,6 +370,31 @@ class Blueprint {
   /// Adds custom column directly
   void raw(ColumnDefinition column) {
     columns.add(column);
+  }
+
+  /// Drops a column from the table.
+  void dropColumn(String name) {
+    dropColumns.add(name);
+  }
+
+  /// Drops multiple columns from the table.
+  void dropColumnsList(List<String> names) {
+    dropColumns.addAll(names);
+  }
+
+  /// Renames an existing column.
+  void renameColumn(String from, String to) {
+    renameColumns[from] = to;
+  }
+
+  /// Drops an index by name.
+  void dropIndex(String name) {
+    dropIndexes.add(name);
+  }
+
+  /// Drops a foreign key constraint by name.
+  void dropForeign(String name) {
+    dropForeignKeys.add(name);
   }
 }
 

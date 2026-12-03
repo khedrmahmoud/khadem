@@ -13,7 +13,7 @@ class InRule extends Rule implements RuleMessageParametersProvider {
   InRule([this._values]);
 
   @override
-  String get signature => 'in';
+  String get signature => 'in:val1,val2,...';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {

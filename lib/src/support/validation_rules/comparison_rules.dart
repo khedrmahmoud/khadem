@@ -9,7 +9,7 @@ import '../../contracts/validation/rule.dart';
 /// - `different:email`
 class DifferentRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'different';
+  String get signature => 'different:otherField';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
@@ -50,7 +50,7 @@ class DifferentRule extends Rule implements RuleMessageParametersProvider {
 /// - `same:password_confirmation`
 class SameRule extends Rule implements RuleMessageParametersProvider {
   @override
-  String get signature => 'same';
+  String get signature => 'same:otherField';
 
   @override
   FutureOr<bool> passes(ValidationContext context) {
