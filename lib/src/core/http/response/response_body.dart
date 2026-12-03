@@ -5,25 +5,113 @@ import 'package:mime/mime.dart';
 
 import 'response_headers.dart';
 
+/// Compression algorithms supported by Khadem HTTP responses.
+enum ResponseCompressionCodec {
+  /// HTTP `gzip` compression encoding.
+  gzip('gzip'),
+
+  /// HTTP `deflate` (`zlib`) compression encoding.
+  deflate('deflate');
+
+  /// Standard HTTP `Content-Encoding` token.
+  final String encodingName;
+
+  const ResponseCompressionCodec(this.encodingName);
+
+  /// Compresses an in-memory payload synchronously.
+  List<int> encodeBytes(List<int> bytes) {
+    switch (this) {
+      case ResponseCompressionCodec.gzip:
+        return _ioGzipCodec.encode(bytes);
+      case ResponseCompressionCodec.deflate:
+        return zlib.encode(bytes);
+    }
+  }
+
+  /// Streaming byte converter used for compressed streamed responses.
+  Converter<List<int>, List<int>> get streamEncoder {
+    switch (this) {
+      case ResponseCompressionCodec.gzip:
+        return _ioGzipCodec.encoder;
+      case ResponseCompressionCodec.deflate:
+        return zlib.encoder;
+    }
+  }
+}
+
+const GZipCodec _ioGzipCodec = gzip;
+
+class _CompressionConfig {
+  final ResponseCompressionCodec codec;
+  final int minLength;
+  final bool compressStreams;
+  final Set<String> compressibleTypes;
+
+  const _CompressionConfig({
+    required this.codec,
+    required this.minLength,
+    required this.compressStreams,
+    required this.compressibleTypes,
+  });
+}
+
 /// Handles HTTP response body content with support for various formats.
 ///
 /// This class provides methods for sending different types of content including
 /// text, JSON, files, streams, and binary data.
 class ResponseBody {
+  static const Set<String> defaultCompressibleTypes = <String>{
+    'application/json',
+    'application/problem+json',
+    'application/javascript',
+    'application/ecmascript',
+    'application/xml',
+    'application/xhtml+xml',
+    'application/rss+xml',
+    'application/atom+xml',
+    'image/svg+xml',
+  };
+
   final HttpResponse _response;
   final ResponseHeaders _headers;
   bool _sent = false;
-  bool _compression = false;
+  bool _legacyCompression = false;
+  _CompressionConfig? _compressionConfig;
 
   ResponseBody(this._response, this._headers);
 
   /// Whether the response body has already been sent.
   bool get sent => _sent;
 
-  /// Enables response compression (Gzip).
+  /// Whether response compression is configured on this response.
+  bool get isCompressionEnabled =>
+      _legacyCompression || _compressionConfig != null;
+
+  /// Enables unconditional Gzip response compression (backward-compatible helper).
   void enableCompression() {
-    _compression = true;
+    _legacyCompression = true;
+    _compressionConfig = const _CompressionConfig(
+      codec: ResponseCompressionCodec.gzip,
+      minLength: 0,
+      compressStreams: true,
+      compressibleTypes: defaultCompressibleTypes,
+    );
     _headers.setHeader('Content-Encoding', 'gzip');
+  }
+
+  /// Configures content-negotiated response compression with size & MIME thresholds.
+  void configureCompression({
+    ResponseCompressionCodec codec = ResponseCompressionCodec.gzip,
+    int minLength = 1024,
+    bool compressStreams = true,
+    Set<String>? compressibleTypes,
+  }) {
+    _compressionConfig = _CompressionConfig(
+      codec: codec,
+      minLength: minLength < 0 ? 0 : minLength,
+      compressStreams: compressStreams,
+      compressibleTypes: compressibleTypes ?? defaultCompressibleTypes,
+    );
   }
 
   /// Sends a plain text response.
@@ -31,11 +119,7 @@ class ResponseBody {
     if (_sent) return;
 
     _headers.setContentType(ContentType('text', 'plain', charset: 'utf-8'));
-    if (_compression) {
-      _response.add(gzip.encode(_safeUtf8Encode(text)));
-    } else {
-      _response.add(_safeUtf8Encode(text));
-    }
+    _writeEncodedPayload(_safeUtf8Encode(text), mimeType: 'text/plain');
     _closeResponse();
   }
 
@@ -44,11 +128,7 @@ class ResponseBody {
     if (_sent) return;
 
     _headers.setContentType(ContentType('text', 'html', charset: 'utf-8'));
-    if (_compression) {
-      _response.add(gzip.encode(_safeUtf8Encode(html)));
-    } else {
-      _response.add(_safeUtf8Encode(html));
-    }
+    _writeEncodedPayload(_safeUtf8Encode(html), mimeType: 'text/html');
     _closeResponse();
   }
 
@@ -56,17 +136,12 @@ class ResponseBody {
   void sendJson(dynamic data, {String? contentType}) {
     if (_sent) return;
 
-    _headers.setContentTypeString(
-      contentType ?? 'application/json; charset=utf-8',
-    );
+    final resolvedType = contentType ?? 'application/json; charset=utf-8';
+    _headers.setContentTypeString(resolvedType);
     final jsonString = data is String
         ? data
         : JsonEncoder(_defaultToEncodable).convert(data);
-    if (_compression) {
-      _response.add(gzip.encode(_safeUtf8Encode(jsonString)));
-    } else {
-      _response.add(_safeUtf8Encode(jsonString));
-    }
+    _writeEncodedPayload(_safeUtf8Encode(jsonString), mimeType: resolvedType);
     _closeResponse();
   }
 
@@ -77,11 +152,10 @@ class ResponseBody {
     _headers.setContentTypeString('application/json; charset=utf-8');
     final encoder = JsonEncoder.withIndent(' ' * indent, _defaultToEncodable);
     final jsonString = encoder.convert(data);
-    if (_compression) {
-      _response.add(gzip.encode(_safeUtf8Encode(jsonString)));
-    } else {
-      _response.add(_safeUtf8Encode(jsonString));
-    }
+    _writeEncodedPayload(
+      _safeUtf8Encode(jsonString),
+      mimeType: 'application/json',
+    );
     _closeResponse();
   }
 
@@ -93,7 +167,7 @@ class ResponseBody {
     if (_sent) return;
 
     _headers.setContentTypeString(contentType);
-    _response.add(bytes);
+    _writeEncodedPayload(bytes, mimeType: contentType);
     _closeResponse();
   }
 
@@ -190,7 +264,17 @@ class ResponseBody {
 
     // Transform and stream the data
     final byteStream = stream.map(converter);
-    await _response.addStream(byteStream);
+    final config = _compressionConfig;
+    if (config != null &&
+        config.compressStreams &&
+        _shouldCompress(contentType: contentType, payloadLength: null)) {
+      _applyCompressionHeaders(config.codec);
+      await _response.addStream(
+        byteStream.transform(config.codec.streamEncoder),
+      );
+    } else {
+      await _response.addStream(byteStream);
+    }
     _closeResponse();
   }
 
@@ -246,8 +330,87 @@ class ResponseBody {
       _headers.setHeader(key, value);
     });
 
-    _response.add(_safeUtf8Encode(content));
+    _writeEncodedPayload(
+      _safeUtf8Encode(content),
+      mimeType: contentType.mimeType,
+    );
     _closeResponse();
+  }
+
+  void _writeEncodedPayload(List<int> payload, {required String mimeType}) {
+    final config = _compressionConfig;
+    if (config != null &&
+        _shouldCompress(contentType: mimeType, payloadLength: payload.length)) {
+      _applyCompressionHeaders(config.codec);
+      _response.add(config.codec.encodeBytes(payload));
+      return;
+    }
+
+    if (_legacyCompression) {
+      _response.add(gzip.encode(payload));
+      return;
+    }
+
+    _response.add(payload);
+  }
+
+  bool _shouldCompress({
+    required String contentType,
+    required int? payloadLength,
+  }) {
+    final config = _compressionConfig;
+    if (config == null) return false;
+
+    if (!_legacyCompression && _hasPreexistingContentEncoding()) {
+      return false;
+    }
+
+    final cacheControl = _response.headers.value(
+      HttpHeaders.cacheControlHeader,
+    );
+    if (cacheControl != null &&
+        cacheControl.toLowerCase().contains('no-transform')) {
+      return false;
+    }
+
+    if (payloadLength != null && payloadLength < config.minLength) {
+      return false;
+    }
+
+    if (_legacyCompression) {
+      return true;
+    }
+
+    return _isCompressibleMime(contentType, config.compressibleTypes);
+  }
+
+  bool _hasPreexistingContentEncoding() {
+    final existing = _response.headers.value(HttpHeaders.contentEncodingHeader);
+    return existing != null && existing.trim().isNotEmpty;
+  }
+
+  bool _isCompressibleMime(
+    String rawContentType,
+    Set<String> compressibleTypes,
+  ) {
+    final mime = rawContentType.split(';').first.trim().toLowerCase();
+    if (mime.isEmpty) return false;
+    if (mime.startsWith('text/')) return true;
+    if (mime.endsWith('+json') || mime.endsWith('+xml')) return true;
+    return compressibleTypes.contains(mime);
+  }
+
+  void _applyCompressionHeaders(ResponseCompressionCodec codec) {
+    _headers.setHeader(HttpHeaders.contentEncodingHeader, codec.encodingName);
+    _headers.removeHeader(HttpHeaders.contentLengthHeader);
+
+    final varyValues = _headers.getHeader(HttpHeaders.varyHeader);
+    final hasAcceptEncoding =
+        varyValues?.any((v) => v.toLowerCase().contains('accept-encoding')) ??
+        false;
+    if (!hasAcceptEncoding) {
+      _headers.addHeader(HttpHeaders.varyHeader, 'Accept-Encoding');
+    }
   }
 
   List<int> _safeUtf8Encode(String input) {
