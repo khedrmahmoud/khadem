@@ -86,9 +86,14 @@ class CliServiceProvider extends ServiceProvider {
 
     switch (driver) {
       case 'sqlite':
+        final sqlitePath = env.getOrDefault(
+          'DB_DATABASE',
+          'storage/database.sqlite',
+        );
         config.set('database.connections.sqlite', <String, dynamic>{
           'driver': 'sqlite',
-          'path': env.getOrDefault('DB_DATABASE', 'storage/database.sqlite'),
+          'database': sqlitePath,
+          'path': sqlitePath,
         });
         return;
 
