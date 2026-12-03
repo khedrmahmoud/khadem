@@ -1,11 +1,11 @@
 import 'dart:io';
-import 'dart:mirrors';
 
 import 'package:path/path.dart' as path;
 import 'package:yaml/yaml.dart';
 
 import '../contracts/cli/command.dart';
 import '../core/logging/logger.dart';
+import '../support/utils/dart_script_runner.dart';
 import 'commands/build_command.dart';
 import 'commands/creators/make_command_command.dart';
 import 'commands/creators/make_controller_command.dart';
@@ -31,7 +31,68 @@ import 'commands/serve_command.dart';
 import 'commands/storage_link_command.dart';
 import 'commands/version_command.dart';
 
-/// Core registry to manage and load CLI commands.
+class _DiscoveredProjectCommand extends KhademCommand {
+  final String _name;
+  final String _description;
+  final String _className;
+  final File _commandFile;
+  final String _projectRoot;
+
+  @override
+  String get name => _name;
+
+  @override
+  String get description => _description;
+
+  _DiscoveredProjectCommand({
+    required super.logger,
+    required String name,
+    required String description,
+    required String className,
+    required File commandFile,
+    required String projectRoot,
+  }) : _name = name,
+       _description = description,
+       _className = className,
+       _commandFile = commandFile,
+       _projectRoot = projectRoot;
+
+  @override
+  Future<void> handle(List<String> args) async {
+    final importUri = _commandFile.absolute.uri.toString();
+    final script =
+        '''
+import 'dart:io';
+import 'package:khadem/logging.dart';
+import '$importUri';
+
+Future<void> main(List<String> args) async {
+  final logger = Logger()..addHandler(ConsoleLogHandler());
+  final command = _instantiate(logger);
+  await command.handle(args);
+  exitCode = command.exitCode;
+}
+
+dynamic _instantiate(Logger logger) {
+  return $_className(logger: logger);
+}
+''';
+
+    final code = await DartScriptRunner.runProcessScript(
+      projectRoot: _projectRoot,
+      scriptSource: script,
+      args: args,
+      filePrefix: 'khadem_cmd',
+    );
+    if (code != 0) {
+      fail('Command $_name exited with code $code.', code: code);
+      return;
+    }
+    succeed();
+  }
+}
+
+/// Core registry to manage and load CLI commands without runtime mirrors.
 class CommandRegistry {
   final Logger logger;
   final List<KhademCommand> _coreCommands = [];
@@ -41,6 +102,9 @@ class CommandRegistry {
   CommandRegistry(this.logger) {
     _registerCoreCommands();
   }
+
+  /// Active project package name loaded from `pubspec.yaml`, if resolved.
+  String? get packageName => _packageName;
 
   void _registerCoreCommands() {
     if (_coreCommands.isNotEmpty) return;
@@ -83,7 +147,6 @@ class CommandRegistry {
   /// Programmatic API for external projects to register custom commands.
   /// This is the recommended way for external projects to add commands.
   void registerCustomCommand(KhademCommand command) {
-    // Avoid duplicates by command name.
     if (_customCommands.any((c) => c.name == command.name)) return;
     _customCommands.add(command);
     logger.info('✅ Registered custom command: ${command.name}');
@@ -106,27 +169,32 @@ class CommandRegistry {
     return scored.take(limit).map((e) => e.name).toList();
   }
 
-  /// Auto-discover and register custom commands from the user's project using mirrors.
+  /// Auto-discovers custom project commands under `app/commands` or
+  /// `lib/app/commands` via static Dart source inspection (AOT-safe).
   Future<void> autoDiscoverCommands(String projectPath) async {
     try {
-      await _loadPackageName();
+      await _loadPackageName(projectPath);
 
-      final commandsDir = Directory(path.join(projectPath, 'app', 'commands'));
-      if (!await commandsDir.exists()) {
-        return;
-      }
+      final candidateDirs = <Directory>[
+        Directory(path.join(projectPath, 'app', 'commands')),
+        Directory(path.join(projectPath, 'lib', 'app', 'commands')),
+      ];
 
-      final commandFiles = await _findCommandFiles(commandsDir);
-      for (final file in commandFiles) {
-        // Try mirror-based loading
-        await _tryLoadCommandWithMirrors(file);
+      for (final commandsDir in candidateDirs) {
+        if (!await commandsDir.exists()) {
+          continue;
+        }
+
+        final commandFiles = await _findCommandFiles(commandsDir);
+        for (final file in commandFiles) {
+          await _discoverCommandsInFile(file, projectPath);
+        }
       }
     } catch (e) {
       logger.warning('Failed to auto-discover commands: $e');
     }
   }
 
-  /// Find all Dart files that might contain command classes.
   Future<List<File>> _findCommandFiles(Directory commandsDir) async {
     final files = <File>[];
 
@@ -136,7 +204,6 @@ class CommandRegistry {
         if (!base.endsWith('_command.dart')) {
           continue;
         }
-        // Skip core command files
         if (!entity.path.contains('core') &&
             !entity.path.contains('creators')) {
           files.add(entity);
@@ -147,197 +214,64 @@ class CommandRegistry {
     return files;
   }
 
-  /// Try to load a command using mirrors.
-  Future<bool> _tryLoadCommandWithMirrors(File file) async {
-    try {
-      final filePath = file.path;
+  Future<void> _discoverCommandsInFile(File file, String projectRoot) async {
+    final source = await file.readAsString();
+    final classMatches = RegExp(
+      r'class\s+([A-Za-z_]\w*)\s+extends\s+KhademCommand\b',
+    ).allMatches(source);
 
-      // Try multiple loading strategies
-      LibraryMirror? library;
-
-      // Strategy 1: Try package URI (works for same project)
-      if (_packageName == 'khadem' ||
-          _packageName == path.basename(Directory.current.path)) {
-        final libraryName = _getLibraryName(filePath);
-        library = await _loadLibrary(libraryName);
+    for (final match in classMatches) {
+      final className = match.group(1);
+      if (className == null || className.startsWith('_')) {
+        continue;
       }
 
-      // Strategy 2: Try file URI (works for external projects)
-      library ??= await _loadLibraryFromFile(filePath);
-
-      if (library == null) return false;
-
-      // Find command classes in the library
-      final commandClasses = _findCommandClasses(library);
-
-      for (final classMirror in commandClasses) {
-        final commandInstance = _instantiateCommand(classMirror);
-        if (commandInstance != null) {
-          _customCommands.add(commandInstance);
-          logger.info(
-            '✅ Auto-registered custom command: ${commandInstance.name}',
-          );
-        }
+      final nameMatch = RegExp(
+        r'''String\s+get\s+name\s*=>\s*(['"])([^'"]+)\1''',
+      ).firstMatch(source);
+      if (nameMatch == null) {
+        continue;
       }
 
-      return commandClasses.isNotEmpty;
-    } catch (e) {
-      logger.debug('Mirror loading failed for ${file.path}: $e');
-      return false;
+      final cmdName = nameMatch.group(2)!.trim();
+      if (cmdName.isEmpty ||
+          _coreCommands.any((c) => c.name == cmdName) ||
+          _customCommands.any((c) => c.name == cmdName)) {
+        continue;
+      }
+
+      final descMatch = RegExp(
+        r'''String\s+get\s+description\s*=>\s*(['"])([^'"]*)\1''',
+      ).firstMatch(source);
+      final description = descMatch?.group(2) ?? 'Custom project command';
+
+      registerCustomCommand(
+        _DiscoveredProjectCommand(
+          logger: logger,
+          name: cmdName,
+          description: description,
+          className: className,
+          commandFile: file,
+          projectRoot: projectRoot,
+        ),
+      );
     }
   }
 
-  /// Get library name from file path.
-  String _getLibraryName(String filePath) {
-    // Convert file path to library URI
-    final relativePath = path.relative(filePath, from: Directory.current.path);
-    final libraryPath = relativePath.replaceAll('\\', '/');
-    final packageName = _packageName ?? path.basename(Directory.current.path);
-    return 'package:$packageName/${libraryPath}';
-  }
-
-  /// Load the package name from pubspec.yaml.
-  Future<void> _loadPackageName() async {
+  Future<void> _loadPackageName(String projectPath) async {
     try {
-      final pubspecFile = File(
-        path.join(Directory.current.path, 'pubspec.yaml'),
-      );
+      final pubspecFile = File(path.join(projectPath, 'pubspec.yaml'));
       if (!await pubspecFile.exists()) {
-        _packageName = path.basename(Directory.current.path);
+        _packageName = path.basename(projectPath);
         return;
       }
 
       final content = await pubspecFile.readAsString();
       final yaml = loadYaml(content) as Map<dynamic, dynamic>;
       _packageName = yaml['name'] as String?;
-
-      if (_packageName == null) {
-        _packageName = path.basename(Directory.current.path);
-      }
-    } catch (e) {
-      _packageName = path.basename(Directory.current.path);
-    }
-  }
-
-  /// Load a library using mirrors with fallback strategies.
-  Future<LibraryMirror?> _loadLibrary(String libraryName) async {
-    try {
-      final libraryUri = Uri.parse(libraryName);
-      final library = await currentMirrorSystem().isolate.loadUri(libraryUri);
-      return library;
-    } catch (e) {
-      // Try alternative loading strategies for external projects
-      return _tryAlternativeLibraryLoad(libraryName);
-    }
-  }
-
-  /// Load a library directly from a file path using mirrors.
-  Future<LibraryMirror?> _loadLibraryFromFile(String filePath) async {
-    try {
-      // Convert file path to file URI
-      final fileUri = Uri.file(filePath);
-
-      final library = await currentMirrorSystem().isolate.loadUri(fileUri);
-      return library;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  /// Try alternative library loading strategies for external projects.
-  Future<LibraryMirror?> _tryAlternativeLibraryLoad(String libraryName) async {
-    try {
-      // Extract the relative path from the package URI
-      final uri = Uri.parse(libraryName);
-      if (uri.scheme == 'package') {
-        final pathSegments = uri.pathSegments;
-        if (pathSegments.isNotEmpty) {
-          // Try loading as a file URI relative to current directory
-          final relativePath = pathSegments.join('/');
-          final filePath = path.join(Directory.current.path, relativePath);
-
-          if (await File(filePath).exists()) {
-            final fileUri = Uri.file(filePath);
-            return await currentMirrorSystem().isolate.loadUri(fileUri);
-          }
-        }
-      }
-    } catch (e) {
-      logger.debug('Alternative library loading failed: $e');
-    }
-
-    return null;
-  }
-
-  /// Find all classes that extend KhademCommand.
-  List<ClassMirror> _findCommandClasses(LibraryMirror library) {
-    final commandClasses = <ClassMirror>[];
-    for (final declaration in library.declarations.values) {
-      if (declaration is ClassMirror) {
-        // Check if the class extends KhademCommand
-        if (_isCommandClass(declaration)) {
-          commandClasses.add(declaration);
-        }
-      }
-    }
-
-    return commandClasses;
-  }
-
-  /// Check if a class extends KhademCommand.
-  bool _isCommandClass(ClassMirror classMirror) {
-    var currentClass = classMirror;
-
-    // Walk up the inheritance hierarchy
-    while (currentClass.superclass != null) {
-      final superClassName = MirrorSystem.getName(
-        currentClass.superclass!.simpleName,
-      );
-
-      if (superClassName == 'KhademCommand') {
-        return true;
-      }
-
-      currentClass = currentClass.superclass!;
-    }
-
-    return false;
-  }
-
-  /// Instantiate a command class.
-  KhademCommand? _instantiateCommand(ClassMirror classMirror) {
-    try {
-      // Try different instantiation strategies
-      InstanceMirror? instance;
-
-      // Strategy 1: Try with named parameter {logger: logger}
-      try {
-        instance = classMirror.newInstance(const Symbol(''), [], {
-          const Symbol('logger'): logger,
-        });
-      } catch (e) {
-        // Strategy 2: Try with positional parameter [logger]
-        try {
-          instance = classMirror.newInstance(const Symbol(''), [logger]);
-        } catch (e2) {
-          // Strategy 3: Try with no parameters (might have default values)
-          try {
-            instance = classMirror.newInstance(const Symbol(''), []);
-          } catch (e3) {
-            // All strategies failed
-            return null;
-          }
-        }
-      }
-
-      if (instance.reflectee is KhademCommand) {
-        final command = instance.reflectee as KhademCommand;
-        return command;
-      }
-
-      return null;
-    } catch (e) {
-      return null;
+      _packageName ??= path.basename(projectPath);
+    } catch (_) {
+      _packageName = path.basename(projectPath);
     }
   }
 
