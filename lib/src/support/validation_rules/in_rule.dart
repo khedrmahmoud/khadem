@@ -12,6 +12,9 @@ class InRule extends Rule implements RuleMessageParametersProvider {
   final List<dynamic>? _values;
   InRule([this._values]);
 
+  /// Returns the configured allowed values when constructed directly.
+  List<dynamic>? get allowedValues => _values;
+
   @override
   String get signature => 'in:val1,val2,...';
 

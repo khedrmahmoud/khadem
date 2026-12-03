@@ -1,6 +1,8 @@
 ﻿import 'dart:async';
 
 import 'package:khadem/src/core/http/request/request.dart';
+import 'package:khadem/src/core/openapi/api_schema.dart';
+import 'package:khadem/src/core/openapi/validation_rule_schema_mapper.dart';
 import 'package:khadem/src/support/exceptions/unauthorized_exception.dart';
 import 'package:khadem/src/support/exceptions/validation_exception.dart';
 
@@ -749,6 +751,30 @@ abstract class FormRequest {
   /// final method = formRequest.request?.method;
   /// ```
   ///
+  /// Optional OpenAPI component schema name for this request.
+  String? get schemaName => null;
+
+  /// Optional OpenAPI schema description for this request.
+  String? get schemaDescription => null;
+
+  /// Generates an OpenAPI 3.1 [ApiSchema] from [rules].
+  ApiSchema toOpenApiSchema() {
+    return ValidationRuleSchemaMapper.objectFromRules(
+      rules(),
+      title: schemaName ?? runtimeType.toString(),
+      description: schemaDescription,
+    );
+  }
+
+  /// Validates [request] using this form request and maps validated data into [T].
+  Future<T> validateAs<T>(
+    Request request,
+    T Function(Map<String, dynamic> validated) fromMap,
+  ) async {
+    final validated = await validate(request);
+    return fromMap(validated);
+  }
+
   /// Returns: The original request instance, or `null` if not validated
   Request? get request => _request;
 }

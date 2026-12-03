@@ -3,6 +3,7 @@ import '../../contracts/validation/rule.dart';
 import '../../support/exceptions/validation_exception.dart';
 import '../http/request/uploaded_file.dart';
 import '../lang/lang.dart';
+import 'rule_builder.dart';
 import 'rule_registry.dart';
 
 class _RuleItem {
@@ -164,6 +165,8 @@ class InputValidator {
           items.add(_RuleItem(part, 'custom', []));
         }
       }
+    } else if (ruleDefinition is RuleBuilder) {
+      return _normalizeRules(ruleDefinition.build());
     } else if (ruleDefinition is Rule) {
       items.add(_RuleItem(ruleDefinition, 'custom', []));
     }

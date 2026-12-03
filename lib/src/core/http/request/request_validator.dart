@@ -36,11 +36,8 @@ class RequestValidator {
       throw ValidationException(validator.errors);
     }
 
-    // Return only the validated data that are in the rules
-    return {
-      for (var key in rules.keys)
-        if (input.containsKey(key)) key: input[key],
-    };
+    // Return only the validated data that match rule root keys
+    return _extractValidatedData(input, rules);
   }
 
   /// Validates specific input data against rules.
@@ -60,10 +57,23 @@ class RequestValidator {
       throw ValidationException(validator.errors);
     }
 
-    // Return only the validated data that are in the rules
-    return {
-      for (var key in rules.keys)
-        if (validationData.containsKey(key)) key: validationData[key],
+    // Return only the validated data that match rule root keys
+    return _extractValidatedData(validationData, rules);
+  }
+
+  Map<String, dynamic> _extractValidatedData(
+    Map<String, dynamic> source,
+    Map<String, dynamic> rules,
+  ) {
+    final rootKeys = <String>{};
+    for (final key in rules.keys) {
+      final dotIndex = key.indexOf('.');
+      rootKeys.add(dotIndex == -1 ? key : key.substring(0, dotIndex));
+    }
+
+    return <String, dynamic>{
+      for (final key in rootKeys)
+        if (source.containsKey(key)) key: source[key],
     };
   }
 }
