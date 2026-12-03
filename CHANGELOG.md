@@ -1,3 +1,21 @@
+## [2.3.0] - 2026-12-03
+
+### Added
+- **First-Party PostgreSQL Driver & Connection Pooling**: Added `PostgreSQLConnection`, `PostgreSQLGrammar`, and `PostgreSQLSchemaBuilder` (via `postgres: ^3.5.7`) with typed bindings and SQL dialect support, plus bounded `DatabaseConnectionPool` (`ConnectionPoolConfig`) and read/write replica routing (`readTable` / `writeTable` with sticky-write tracking in `DatabaseManager`).
+- **ORM & Migration Integrity**: Added database transaction savepoints (`SavepointConnection`), optimistic locking (`OptimisticLockException`), soft-delete global query scopes (`SoftDeletes`), development-mode `NPlusOneDetector` (`NPlusOneMode`, `NPlusOneQueryException`), and migration advisory locks (`MigrationLock`).
+- **Smart Database Seeding Ecosystem**: Added dependency-ordered seeder execution (`SeederDependencyResolver`), cycle detection, `SeederContext`, `SeederTracker`, `SeederReport`, `FakeData`, `ModelFactory`, and upgraded `khadem db:seed` CLI support.
+- **Typed APIs & OpenAPI 3.1**: Added `RequestDto<T>`, `Router.typedGet`/`typedPost`/`typedPut`/`typedPatch`/`typedDelete`, `Request.validateDto`, `FormRequest.toOpenApiSchema`/`validateAs`, `ValidationRuleSchemaMapper` (mapping string rules, `RuleBuilder`, `Rule` instances, dotted paths, wildcard arrays, and file uploads to OpenAPI 3.1 / JSON Schema 2020-12), `OpenApiGenerator`, `router.serveOpenApi`, and `router.serveSwaggerUi`.
+- **Native TLS, Response Compression & Rolling Restarts**: Added `TlsConfig` (`HttpServer.bindSecure` + ALPN `['h2', 'http/1.1']`), `CompressionMiddleware` (`ResponseCompressionCodec.gzip` / `deflate` with RFC 9110 `q`-value negotiation, `Vary: Accept-Encoding`, `Cache-Control: no-transform`, and streaming support in `ResponseBody`), `ServerLifecycle.gracefulStop`, and zero-downtime sequential `ServerCluster.rollingRestart()`.
+
+### Changed
+- **Eliminated `dart:mirrors` for Full Pub.dev Compliance & AOT Support**: Replaced all mirror usage in CLI command auto-discovery, configuration loading, and project seeder execution with `DartScriptRunner` (`Isolate.spawnUri` + AOT subprocess fallback).
+- **Updated SDK & Dependency Constraints**: Raised minimum Dart SDK to `>=3.10.0 <4.0.0`, upgraded direct constraints (`mysql1: ^0.23.0`, `sqlite3: ^3.9.2`, `timezone: ^0.11.2`), removed unused `package_config`, and updated CI to Dart `stable`.
+
+### Fixed
+- **Nested Validation Field Extraction**: Updated `RequestValidator` to resolve root keys from dotted and wildcard rule paths (`customer.email`, `items.*.sku`) rather than dropping nested validated objects.
+- **Dependency Deprecations**: Migrated `mysql1` `row.fields` to `row.toColumnMap()` and `sqlite3` `dispose()` calls to `close()`.
+- **Windows Test Runner Stability**: Avoided `native_assets_bundling` DLL lock collisions in CLI version subprocess tests and widened CI timing test margins.
+
 ## [2.2.0] - 2026-12-03
 
 ### Security

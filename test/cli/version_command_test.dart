@@ -67,6 +67,7 @@ void main() {
 
     test(
       'CLI --version resolves real version even outside repo directory',
+      timeout: const Timeout(Duration(seconds: 90)),
       () async {
         final cliScript = File('bin/khadem.dart').absolute.path;
         final packageConfig = File('.dart_tool/package_config.json').absolute;
