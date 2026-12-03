@@ -144,7 +144,7 @@ class FileCacheDriver implements CacheDriver {
     int maxFileSize = 10 * 1024 * 1024, // 10MB
     int compressionThreshold = 1024, // 1KB
     bool enableCompression = true,
-    int filePermissions = 0x644, // rw-r--r--
+    int filePermissions = 0x1A4, // 0644 octal (rw-r--r--)
   }) : _cacheDir = cacheDir.trim(),
        _maxFileSize = maxFileSize,
        _compressionThreshold = compressionThreshold,
@@ -377,7 +377,7 @@ class FileCacheDriver implements CacheDriver {
     if (!Platform.isWindows) {
       try {
         await Process.run('chmod', [
-          '${_filePermissions.toRadixString(8)}',
+          _filePermissions.toRadixString(8).padLeft(3, '0'),
           filePath,
         ]);
       } catch (e) {
@@ -608,4 +608,7 @@ class FileCacheDriver implements CacheDriver {
 
   /// Checks if compression is enabled.
   bool get compressionEnabled => _enableCompression;
+
+  /// Gets the configured POSIX file permission mode bits (default: 0644 octal).
+  int get filePermissions => _filePermissions;
 }

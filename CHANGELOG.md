@@ -1,3 +1,28 @@
+## [2.2.0] - 2026-12-03
+
+### Security
+- **Zero-Trust Security Audit**: Added `Khadem.verifyProductionSecurity()` and the `khadem security:audit` CLI command (with `--strict` mode) to validate production security invariants at startup and in CI.
+- **PBKDF2-HMAC-SHA256 Password Hashing**: Switched `HashHelper.hash()` and `HashPasswordVerifier` to salted PBKDF2-HMAC-SHA256 (120,000 iterations default) while supporting constant-time verification and `needsRehash()` migration from legacy hashes.
+- **Authorization (`Gate` & `Policy`)**: Introduced fail-closed `Gate`, AOT-safe `Policy<T>`, `Gate.userMap()`, and `AuthorizeMiddleware` for route-level permission enforcement.
+- **Multi-Factor Authentication (TOTP) & Refresh Token Rotation**: Added RFC 6238 `TotpService`, `Base32Codec`, single-use recovery codes, and JWT refresh token reuse detection with full session family revocation (`invalidateSession`).
+- **Fail-Closed Trusted Proxies**: Introduced `TrustedProxyConfig` and `TrustedProxyMiddleware` with CIDR validation, right-to-left `X-Forwarded-For` resolution, and protection against spoofed `X-Forwarded-Proto` reflection on `req.isHttps`.
+- **CSRF & Modern OWASP Headers**: Added double-submit cookie `CsrfMiddleware` (preserving existing `Set-Cookie` headers) and updated `SecurityHeadersMiddleware` defaults (`X-XSS-Protection: 0`, `Permissions-Policy`, COOP, CORP, HSTS, optional CSP).
+- **Distributed Rate Limiting**: Added `RateLimitStore`, `InMemoryRateLimitStore`, sliding-window `CacheRateLimitStore`, and `DistributedRateLimitMiddleware` with explicit failure modes (`fallbackToMemory`, `failClosed`, `failOpen`).
+
+### Added
+- **Standalone S3 Storage Package (`packages/s3_storage`)**: Added framework-agnostic S3-compatible client supporting AWS SigV4 signing, multipart stream uploads, presigned GET/PUT URLs, retry policies, and XML parsing for AWS S3, MinIO, Cloudflare R2, and Backblaze B2.
+- **Smart Migrator Schema Updates**: Added live schema inspection (`SchemaInspector`), diff calculation (`TableDiff`), `RecordingSchemaBuilder`, automatic `CREATE` to `ALTER TABLE` conversion on existing tables, and column-safe rollbacks across MySQL and SQLite.
+- **Reactive Event-Driven Queue Worker**: Added instant `onJobPushed` worker wake-up, configurable worker `concurrency`, and dedicated Dart Isolate execution via `ShouldRunInIsolate` (`runInIsolate`) and `Isolate.run()`.
+- **Localization Enhancements**: Added nested and array field label fallback (`groups.0.name` -> `groups.name` -> `name`), regional base locale fallback (`en-US` -> `en`), and `APP_FALLBACK_LOCALE` environment configuration.
+- **Governance & CI Standards**: Added `GIT_WORKFLOW.md`, `CODING_STANDARDS.md`, `RELEASE_AND_LAUNCH.md`, `SECURITY.md`, `ROADMAP.md`, issue templates, and GitHub Actions CI & release-tag checks.
+
+### Fixed
+- **UTC `DateTimeCast` Symmetry**: Reconstructed stored bare timestamps (`YYYY-MM-DD HH:MM:SS`) as UTC in `DateTimeCast.get()` without shifting inputs that already carry an explicit timezone offset.
+- **Schema Diff & Query Interface Consistency**: Normalized boolean/null default comparisons in `TableDiff`, exposed `orderByRaw` on `QueryBuilderInterface`, and parsed `Accept-Language` primary subtags safely in `SetLocaleMiddleware`.
+- **CLI Static Analysis & Formatting**: Awaited command registry async dispatch and resolved repo-wide lint/formatting findings.
+- **CLI Version Metadata Resolution**: Fixed `KhademPackageMetadataLoader` and `VersionCommand` to resolve `package:khadem` and script paths reliably via `Isolate.resolvePackageUriSync` (plus release fallback constants), so `khadem --version`, `khadem version`, and `khadem new` report `2.2.0` accurately even when invoked outside a project directory.
+- **FileCacheDriver POSIX Permissions**: Fixed default `filePermissions` from `0x644` (octal `3104`) to `0x1A4` (octal `0644`), restoring owner read/write access on Linux and macOS.
+
 ## 2.1.0
 
 ### ??? Security & Architectual Hardening
