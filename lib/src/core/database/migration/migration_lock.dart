@@ -4,6 +4,7 @@ import 'dart:math';
 import '../../../contracts/database/database_connection.dart';
 import '../../../support/exceptions/database_exception.dart';
 import '../database_drivers/mysql/mysql_connection.dart';
+import '../database_drivers/postgres/postgres_driver.dart';
 import '../utils/database_identifier.dart';
 
 /// Exception thrown when an advisory migration lock cannot be acquired in time.
@@ -91,6 +92,13 @@ class MigrationLock {
       return;
     }
 
+    if (_connection is PostgreSQLConnection) {
+      await _acquirePostgresLock();
+      _held = true;
+      _reentrantDepth = 1;
+      return;
+    }
+
     await _acquireTableLeaseLock();
     _held = true;
     _reentrantDepth = 1;
@@ -112,6 +120,11 @@ class MigrationLock {
         await _connection.execute('SELECT RELEASE_LOCK(?) AS released', [
           lockName,
         ]);
+      } else if (_connection is PostgreSQLConnection) {
+        await _connection.execute(
+          'SELECT pg_advisory_unlock(hashtext(?)::bigint) AS released',
+          [lockName],
+        );
       } else {
         await _connection.execute(
           'DELETE FROM $lockTable WHERE lock_key = ? AND owner_token = ?',
@@ -140,6 +153,35 @@ class MigrationLock {
         'Timed out after ${timeout.inMilliseconds}ms waiting for MySQL advisory lock "$lockName".',
         lockName: lockName,
       );
+    }
+  }
+
+  Future<void> _acquirePostgresLock() async {
+    final deadline = DateTime.now().toUtc().add(timeout);
+
+    while (true) {
+      final result = await _connection.execute(
+        'SELECT pg_try_advisory_lock(hashtext(?)::bigint) AS acquired',
+        [lockName],
+      );
+
+      final acquiredValue =
+          result.data is List && (result.data as List).isNotEmpty
+          ? ((result.data as List).first['acquired'] ??
+                ((result.data as List).first as Map).values.first)
+          : false;
+
+      if (acquiredValue == true || acquiredValue == 1) {
+        return;
+      }
+
+      if (!DateTime.now().toUtc().isBefore(deadline)) {
+        throw AdvisoryLockException(
+          'Timed out after ${timeout.inMilliseconds}ms waiting for PostgreSQL advisory lock "$lockName".',
+          lockName: lockName,
+        );
+      }
+      await Future<void>.delayed(retryInterval);
     }
   }
 

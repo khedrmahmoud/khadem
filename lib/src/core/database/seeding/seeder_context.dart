@@ -5,6 +5,7 @@ import '../../../contracts/database/query_builder_interface.dart';
 import '../../../contracts/database/seeder.dart';
 import '../../../support/exceptions/database_exception.dart';
 import '../database.dart';
+import '../database_drivers/postgres/postgres_driver.dart';
 import '../database_drivers/sqlite/sqlite_connection.dart';
 import '../utils/database_identifier.dart';
 import 'seeder_exceptions.dart';
@@ -143,6 +144,16 @@ class DefaultSeederContext implements SeederExecutionContext {
             validatedTable,
           ]);
         }
+      }
+      return;
+    }
+
+    if (conn is PostgreSQLConnection) {
+      final quoted = '"${validatedTable.replaceAll('"', '""')}"';
+      if (resetAutoIncrement) {
+        await conn.execute('TRUNCATE TABLE $quoted RESTART IDENTITY CASCADE');
+      } else {
+        await conn.execute('DELETE FROM $quoted');
       }
       return;
     }

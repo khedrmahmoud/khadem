@@ -5,6 +5,7 @@ import '../../../contracts/database/migration_file.dart';
 import '../../../contracts/database/schema_builder.dart';
 import '../../../support/exceptions/database_exception.dart';
 import '../database.dart';
+import '../database_drivers/postgres/postgres_driver.dart';
 import '../database_drivers/sqlite/sqlite_connection.dart';
 import '../schema/blueprint.dart';
 import '../schema/recording_schema_builder.dart';
@@ -515,6 +516,11 @@ class Migrator {
       return;
     }
 
+    if (dbConnection is PostgreSQLConnection) {
+      await _dropAllTablesPostgres(dbConnection);
+      return;
+    }
+
     final response = await dbConnection.execute('SHOW TABLES');
     final tables = response.data;
     if (tables == null || tables.isEmpty) return;
@@ -556,6 +562,23 @@ class Migrator {
     }
   }
 
+  Future<void> _dropAllTablesPostgres(PostgreSQLConnection connection) async {
+    final response = await connection.execute(
+      'SELECT tablename FROM pg_tables WHERE schemaname = CURRENT_SCHEMA()',
+    );
+    final tables = response.data;
+    if (tables == null) return;
+
+    for (final row in tables as List) {
+      final tableName = (row as Map)['tablename']?.toString();
+      if (tableName == null || tableName == MigrationLock.lockTable) {
+        continue;
+      }
+      final safe = tableName.replaceAll('"', '""');
+      await connection.execute('DROP TABLE IF EXISTS "$safe" CASCADE');
+    }
+  }
+
   Future<void> _executeSchemaQueries() async {
     final queries = List<String>.from(schemaBuilder.queries);
     schemaBuilder.queries.clear();
@@ -568,7 +591,8 @@ class Migrator {
   Future<void> _ensureDatabaseExists() async {
     final dbConnection = manager.connection();
 
-    if (dbConnection is SQLiteConnection) {
+    if (dbConnection is SQLiteConnection ||
+        dbConnection is PostgreSQLConnection) {
       return;
     }
 

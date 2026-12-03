@@ -5,6 +5,7 @@ import '../../contracts/database/schema_builder.dart';
 import '../../support/exceptions/database_exception.dart';
 import 'connection_pool.dart';
 import 'database_drivers/mysql/mysql_connection.dart';
+import 'database_drivers/postgres/postgres_driver.dart';
 import 'database_drivers/sqlite/sqlite_connection.dart';
 
 /// Manages database connections, bounded pools, and read/write replica routing.
@@ -311,6 +312,10 @@ class DatabaseManager {
         return MySQLConnection(normalizedConfig);
       case 'sqlite':
         return SQLiteConnection(normalizedConfig);
+      case 'postgres':
+      case 'postgresql':
+      case 'pgsql':
+        return PostgreSQLConnection(normalizedConfig);
       default:
         throw DatabaseException('Unsupported database driver: $driver');
     }

@@ -8,6 +8,7 @@ import '../orm/paginated_result.dart';
 import '../orm/traits/soft_deletes.dart';
 import '../orm/with.dart';
 import 'grammar.dart';
+import 'grammars/postgres_grammar.dart';
 
 enum _SoftDeleteScopeMode { withoutTrashed, withTrashed, onlyTrashed }
 
@@ -1021,6 +1022,15 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
     final sql = grammar.compileInsertMany(_getQueryComponents(), values);
     final bindings = values.expand((e) => e.values.map(_castForDb)).toList();
     final response = await connection.execute(sql, bindings);
+
+    if (response.data is List &&
+        (response.data as List).length == values.length) {
+      final rows = response.data as List;
+      if (rows.every((r) => r is Map && r['id'] is num)) {
+        return rows.map((r) => ((r as Map)['id'] as num).toInt()).toList();
+      }
+    }
+
     final startId = response.insertId ?? 0;
     return List.generate(values.length, (i) => startId + i);
   }
@@ -1038,11 +1048,7 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
       uniqueBy,
       update,
     );
-    final bindings =
-        values.expand((e) => e.values).toList() +
-        (update != null
-            ? values.expand((e) => update.map((c) => e[c])).toList()
-            : []);
+    final bindings = values.expand((e) => e.values.map(_castForDb)).toList();
     final response = await connection.execute(sql, bindings);
     return response.affectedRows ?? 0;
   }
@@ -1721,9 +1727,13 @@ class QueryBuilder<T> implements QueryBuilderInterface<T> {
   QueryBuilderInterface<T> orWhereNotLike(String column, String pattern) =>
       orWhere(column, 'NOT LIKE', pattern);
 
-  /// Casts a Dart value to a MySQL-compatible representation.
+  /// Casts a Dart value to a dialect-compatible database parameter.
   dynamic _castForDb(dynamic value) {
     if (value == null) return null;
+    if (grammar is PostgreSQLGrammar) {
+      if (value is DateTime) return value.toUtc();
+      return value;
+    }
     if (value is DateTime) {
       return value
           .toUtc()
