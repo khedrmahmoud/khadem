@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:khadem/contracts.dart' show LogLevel;
+
+import '../observability/correlation_context.dart';
 
 /// Interface for log message formatters.
 /// Responsible for formatting log entries into strings.
@@ -14,7 +18,17 @@ abstract class LogFormatter {
 }
 
 /// JSON formatter for structured logging.
+///
+/// Automatically enriches log entries with active [CorrelationContext] fields
+/// (`request_id`, `trace_id`, `span_id`) when running inside a request or trace
+/// zone, and encodes safely via [jsonEncode].
 class JsonLogFormatter implements LogFormatter {
+  /// Whether to inject active [CorrelationContext] identifiers automatically.
+  final bool includeCorrelation;
+
+  /// Creates a [JsonLogFormatter].
+  const JsonLogFormatter({this.includeCorrelation = true});
+
   @override
   String format(
     LogLevel level,
@@ -23,15 +37,25 @@ class JsonLogFormatter implements LogFormatter {
     StackTrace? stackTrace,
     DateTime? timestamp,
   }) {
-    final logEntry = {
+    final correlation = includeCorrelation ? CorrelationContext.current : null;
+
+    final logEntry = <String, Object?>{
       'timestamp': (timestamp ?? DateTime.now()).toIso8601String(),
       'level': level.name.toUpperCase(),
       'message': message,
-      if (context != null) 'context': context,
+      if (correlation != null) ...correlation.toLogFields(),
+      if (context != null && context.isNotEmpty) 'context': context,
       if (stackTrace != null) 'stackTrace': stackTrace.toString(),
     };
 
-    return logEntry.toString(); // In a real implementation, use jsonEncode
+    return const JsonEncoder(_toEncodable).convert(logEntry);
+  }
+
+  static Object? _toEncodable(Object? value) {
+    if (value is DateTime) return value.toIso8601String();
+    if (value is Uri) return value.toString();
+    if (value is Enum) return value.name;
+    return value.toString();
   }
 }
 

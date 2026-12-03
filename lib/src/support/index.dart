@@ -151,9 +151,17 @@ export 'middlewares/exception_middleware.dart';
 // ========================
 export 'middlewares/logging_middleware.dart';
 // ========================
+// 📦 Metrics_middleware.dart
+// ========================
+export 'middlewares/metrics_middleware.dart';
+// ========================
 // 📦 Rate_limit_middleware.dart
 // ========================
 export 'middlewares/rate_limit_middleware.dart';
+// ========================
+// 📦 Request_id_middleware.dart
+// ========================
+export 'middlewares/request_id_middleware.dart';
 // ========================
 // 📦 Security_headers_middleware.dart
 // ========================
@@ -166,6 +174,10 @@ export 'middlewares/session_middleware.dart';
 // 📦 Set_locale_middleware.dart
 // ========================
 export 'middlewares/set_locale_middleware.dart';
+// ========================
+// 📦 Tracing_middleware.dart
+// ========================
+export 'middlewares/tracing_middleware.dart';
 // ========================
 // 📦 Trusted_proxy_middleware.dart
 // ========================
