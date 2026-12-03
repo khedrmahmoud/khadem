@@ -3,6 +3,7 @@ import 'package:khadem/contracts.dart'
         DatabaseConnection,
         DatabaseResponse,
         QueryBuilderInterface,
+        SavepointConnection,
         SchemaBuilder;
 import 'package:khadem/support.dart' show Log, DatabaseException;
 import 'package:mysql1/mysql1.dart';
@@ -13,9 +14,10 @@ import '../../utils/database_identifier.dart';
 import 'mysql_schema_builder.dart';
 
 /// Concrete implementation of [DatabaseConnection] for MySQL using `mysql1` package.
-class MySQLConnection implements DatabaseConnection {
+class MySQLConnection implements SavepointConnection {
   final Map<String, dynamic> _config;
   MySqlConnection? _connection;
+  int _transactionDepth = 0;
 
   MySQLConnection(this._config);
 
@@ -49,6 +51,7 @@ class MySQLConnection implements DatabaseConnection {
   Future<void> disconnect() async {
     await _connection?.close();
     _connection = null;
+    _transactionDepth = 0;
   }
 
   /// Performs a ping to check if the database connection is alive.
@@ -172,22 +175,79 @@ class MySQLConnection implements DatabaseConnection {
   }
 
   // ===========================================================================
-  // Transactions
+  // Transactions & Savepoints
   // ===========================================================================
 
   @override
+  bool get inTransaction => _transactionDepth > 0;
+
+  @override
+  int get transactionDepth => _transactionDepth;
+
+  @override
   Future<void> beginTransaction() async {
-    await execute('START TRANSACTION');
+    if (_transactionDepth == 0) {
+      await execute('START TRANSACTION');
+      _transactionDepth = 1;
+      return;
+    }
+
+    final savepointName = 'khadem_sp_$_transactionDepth';
+    await savepoint(savepointName);
+    _transactionDepth++;
   }
 
   @override
   Future<void> commit() async {
-    await execute('COMMIT');
+    if (_transactionDepth <= 0) {
+      return;
+    }
+
+    if (_transactionDepth == 1) {
+      await execute('COMMIT');
+      _transactionDepth = 0;
+      return;
+    }
+
+    _transactionDepth--;
+    final savepointName = 'khadem_sp_$_transactionDepth';
+    await releaseSavepoint(savepointName);
   }
 
   @override
   Future<void> rollBack() async {
-    await execute('ROLLBACK');
+    if (_transactionDepth <= 0) {
+      return;
+    }
+
+    if (_transactionDepth == 1) {
+      await execute('ROLLBACK');
+      _transactionDepth = 0;
+      return;
+    }
+
+    _transactionDepth--;
+    final savepointName = 'khadem_sp_$_transactionDepth';
+    await rollbackToSavepoint(savepointName);
+    await releaseSavepoint(savepointName);
+  }
+
+  @override
+  Future<void> savepoint(String name) async {
+    final safeName = DatabaseIdentifier.validateSavepointName(name);
+    await execute('SAVEPOINT $safeName');
+  }
+
+  @override
+  Future<void> rollbackToSavepoint(String name) async {
+    final safeName = DatabaseIdentifier.validateSavepointName(name);
+    await execute('ROLLBACK TO SAVEPOINT $safeName');
+  }
+
+  @override
+  Future<void> releaseSavepoint(String name) async {
+    final safeName = DatabaseIdentifier.validateSavepointName(name);
+    await execute('RELEASE SAVEPOINT $safeName');
   }
 
   @override
@@ -208,13 +268,14 @@ class MySQLConnection implements DatabaseConnection {
       await connect();
     }
 
+    final isRoot = _transactionDepth == 0;
     try {
-      if (isolationLevel != null) {
+      if (isRoot && isolationLevel != null) {
         await execute('SET TRANSACTION ISOLATION LEVEL $isolationLevel');
       }
-      await execute('START TRANSACTION');
+      await beginTransaction();
       final result = await callback();
-      await execute('COMMIT');
+      await commit();
 
       if (onSuccess != null) {
         await onSuccess(result);
@@ -223,9 +284,11 @@ class MySQLConnection implements DatabaseConnection {
       return result;
     } catch (e) {
       try {
-        await execute('ROLLBACK');
+        await rollBack();
       } catch (_) {
-        // Ignore rollback errors if connection is lost
+        if (isRoot) {
+          _transactionDepth = 0;
+        }
       }
 
       if (onFailure != null) await onFailure(e);

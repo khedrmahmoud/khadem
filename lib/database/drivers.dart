@@ -1,3 +1,4 @@
+export '../src/core/database/connection_pool.dart';
 export '../src/core/database/database.dart'; // DatabaseManager
 
 // Drivers
