@@ -53,7 +53,8 @@ class AwsSignatureV4 {
     }
 
     // 1. Canonical URI
-    final canonicalUri = CanonicalRequest.buildCanonicalUri(uri.path);
+    final canonicalUri =
+        CanonicalRequest.buildCanonicalUriFromUriPath(uri.path);
 
     // 2. Canonical Query String
     final canonicalQuery =
@@ -146,7 +147,8 @@ class AwsSignatureV4 {
       queryParams['X-Amz-Security-Token'] = credentials.sessionToken!;
     }
 
-    final canonicalUri = CanonicalRequest.buildCanonicalUri(uri.path);
+    final canonicalUri =
+        CanonicalRequest.buildCanonicalUriFromUriPath(uri.path);
     final canonicalQuery =
         CanonicalRequest.buildCanonicalQueryString(queryParams);
 
@@ -180,16 +182,15 @@ class AwsSignatureV4 {
     final signature =
         Hmac(sha256, signingKey).convert(utf8.encode(stringToSign)).toString();
 
-    // Append signature to query params
-    final finalQueryParams = <String, String>{
-      for (final entry in queryParams.entries)
-        entry.key: entry.value is Iterable
-            ? (entry.value as Iterable).first.toString()
-            : entry.value.toString(),
+    // Append signature and encode strictly per RFC 3986 so query string matches canonicalQuery.
+    final signedQueryParams = <String, dynamic>{
+      ...queryParams,
       'X-Amz-Signature': signature,
     };
 
-    return uri.replace(queryParameters: finalQueryParams);
+    return uri.replace(
+      query: CanonicalRequest.buildCanonicalQueryString(signedQueryParams),
+    );
   }
 
   /// Derives the 4-step AWS SigV4 signing key.

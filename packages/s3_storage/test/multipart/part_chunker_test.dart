@@ -61,5 +61,13 @@ void main() {
       expect(chunks[0].length, equals(64));
       expect(chunks[1].length, equals(64));
     });
+
+    test('rejects non-positive minPartSize to prevent infinite loop', () async {
+      const chunker = PartStreamChunker(minPartSize: 0);
+      expect(
+        () => chunker.chunk(Stream.value([1, 2, 3])).toList(),
+        throwsRangeError,
+      );
+    });
   });
 }
