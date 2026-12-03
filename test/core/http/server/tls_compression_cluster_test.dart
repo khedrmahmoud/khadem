@@ -381,46 +381,50 @@ void main() {
             port,
             '/health',
           );
+          req.persistentConnection = false;
           final res = await req.close();
           expect(res.statusCode, equals(200));
           final json =
               jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
           expect(json['status'], equals('ok'));
 
-          // Send concurrent traffic continuously across a rollingRestart()
-          var stopTraffic = false;
-          var completedRequests = 0;
-          final trafficErrors = <Object>[];
-
-          Future<void> driveTraffic() async {
-            while (!stopTraffic) {
-              try {
-                final r = await client.get(
-                  InternetAddress.loopbackIPv4.address,
-                  port,
-                  '/health',
-                );
-                final resp = await r.close();
-                await resp.drain<void>();
-                if (resp.statusCode != 200) {
-                  trafficErrors.add('Unexpected status: ${resp.statusCode}');
-                } else {
-                  completedRequests++;
-                }
-              } catch (e) {
-                trafficErrors.add(e);
-              }
-              await Future<void>.delayed(const Duration(milliseconds: 10));
-            }
+          // Fire slow in-flight requests handled by the initial workers, then trigger rollingRestart().
+          Future<({int status, Map<String, dynamic> body})> sendJsonGet(
+            String path,
+          ) async {
+            final r = await client.get(
+              InternetAddress.loopbackIPv4.address,
+              port,
+              path,
+            );
+            r.persistentConnection = false;
+            final resp = await r.close();
+            final decoded =
+                jsonDecode(await utf8.decodeStream(resp))
+                    as Map<String, dynamic>;
+            return (status: resp.statusCode, body: decoded);
           }
 
-          final trafficFuture = driveTraffic();
-          await cluster.rollingRestart();
-          stopTraffic = true;
-          await trafficFuture;
+          final inFlightFutures = List.generate(4, (_) => sendJsonGet('/slow'));
 
-          expect(trafficErrors, isEmpty);
-          expect(completedRequests, greaterThan(0));
+          // Allow TCP requests to reach worker handlers before draining old isolates.
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+          await cluster.rollingRestart();
+
+          final inFlightResults = await Future.wait(inFlightFutures);
+          for (final item in inFlightResults) {
+            expect(item.status, equals(200));
+            expect(item.body['completed'], isTrue);
+          }
+
+          // Immediately burst concurrent requests against replacement workers (0ms gap).
+          final postRestartResults = await Future.wait(
+            List.generate(10, (_) => sendJsonGet('/health')),
+          );
+          for (final item in postRestartResults) {
+            expect(item.status, equals(200));
+            expect(item.body['status'], equals('ok'));
+          }
           expect(cluster.workerCount, equals(2));
         } finally {
           client.close(force: true);

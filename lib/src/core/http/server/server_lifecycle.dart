@@ -68,12 +68,7 @@ class ServerLifecycle {
 
     _isDraining = true;
 
-    // Stop listening for new connections immediately without killing in-flight work.
-    unawaited(
-      server.close().catchError((Object error) {
-        Log.debug('Server socket close during graceful drain: $error');
-      }),
-    );
+    final closeFuture = server.close();
 
     if (_activeRequests > 0) {
       _drainCompleter ??= Completer<void>();
@@ -86,7 +81,14 @@ class ServerLifecycle {
       }
     }
 
-    await server.close(force: true);
+    try {
+      await closeFuture.timeout(drainTimeout);
+    } on TimeoutException {
+      await server.close(force: true);
+    } catch (error) {
+      Log.debug('Server socket close during graceful drain: $error');
+    }
+
     await _signalSubscription?.cancel();
     _signalSubscription = null;
     _server = null;
