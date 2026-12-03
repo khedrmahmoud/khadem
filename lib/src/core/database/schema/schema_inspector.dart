@@ -1,4 +1,5 @@
 import '../../../contracts/database/database_connection.dart';
+import '../database_drivers/postgres/postgres_driver.dart';
 import '../database_drivers/sqlite/sqlite_connection.dart';
 import '../utils/database_identifier.dart';
 
@@ -42,6 +43,15 @@ class SchemaInspector {
         return res.data != null && res.data!.isNotEmpty;
       }
 
+      if (connection is PostgreSQLConnection) {
+        final res = await connection.execute(
+          'SELECT table_name FROM information_schema.tables '
+          'WHERE table_schema = CURRENT_SCHEMA() AND table_name = ?',
+          [tableName],
+        );
+        return res.data != null && (res.data as List).isNotEmpty;
+      }
+
       // MySQL
       final res = await connection.execute(
         'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
@@ -82,6 +92,48 @@ class SchemaInspector {
               isNullable: !pk && !notNull,
               defaultValue: dflt,
               isPrimaryKey: pk,
+            ),
+          );
+        }
+        return columns;
+      }
+
+      if (connection is PostgreSQLConnection) {
+        final res = await connection.execute(
+          'SELECT c.column_name, c.data_type, c.is_nullable, c.column_default, '
+          'EXISTS ('
+          '  SELECT 1 FROM information_schema.table_constraints tc '
+          '  JOIN information_schema.key_column_usage kcu '
+          '    ON tc.constraint_name = kcu.constraint_name '
+          '   AND tc.table_schema = kcu.table_schema '
+          '  WHERE tc.table_schema = c.table_schema '
+          '    AND tc.table_name = c.table_name '
+          '    AND kcu.column_name = c.column_name '
+          "    AND tc.constraint_type = 'PRIMARY KEY'"
+          ') AS is_primary '
+          'FROM information_schema.columns c '
+          'WHERE c.table_schema = CURRENT_SCHEMA() AND c.table_name = ? '
+          'ORDER BY c.ordinal_position',
+          [tableName],
+        );
+
+        for (final row in (res.data as List?) ?? []) {
+          final name = row['column_name']?.toString() ?? '';
+          final type = row['data_type']?.toString().toUpperCase() ?? '';
+          final isNull = row['is_nullable']?.toString().toUpperCase() == 'YES';
+          final dflt = row['column_default'];
+          final isPri = row['is_primary'] == true || row['is_primary'] == 1;
+          final isAutoInc =
+              dflt?.toString().toLowerCase().contains('nextval(') ?? false;
+
+          columns.add(
+            TableColumnMeta(
+              name: name,
+              type: type,
+              isNullable: isNull,
+              defaultValue: dflt,
+              isPrimaryKey: isPri,
+              isAutoIncrement: isAutoInc,
             ),
           );
         }
