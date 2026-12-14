@@ -455,6 +455,7 @@ class S3Storage {
     required String key,
     Duration expiresIn = const Duration(minutes: 15),
     Map<String, dynamic>? queryParameters,
+    DateTime? dateTime,
   }) {
     final cleanBucket = _resolveBucket(bucket);
     return presigner.presignedGetUrl(
@@ -462,6 +463,7 @@ class S3Storage {
       key: key,
       expiresIn: expiresIn,
       queryParameters: queryParameters,
+      dateTime: dateTime,
     );
   }
 
@@ -473,6 +475,7 @@ class S3Storage {
     String? contentType,
     Map<String, String>? headers,
     Map<String, dynamic>? queryParameters,
+    DateTime? dateTime,
   }) {
     final cleanBucket = _resolveBucket(bucket);
     return presigner.presignedPutUrl(
@@ -482,6 +485,7 @@ class S3Storage {
       contentType: contentType,
       headers: headers,
       queryParameters: queryParameters,
+      dateTime: dateTime,
     );
   }
 
@@ -491,12 +495,14 @@ class S3Storage {
     required String key,
     Duration expiresIn = const Duration(minutes: 15),
     Map<String, dynamic>? queryParameters,
+    DateTime? dateTime,
   }) =>
       presignedGetUrl(
         bucket: bucket,
         key: key,
         expiresIn: expiresIn,
         queryParameters: queryParameters,
+        dateTime: dateTime,
       );
 
   /// Alias for [presignedPutUrl].
@@ -507,6 +513,7 @@ class S3Storage {
     String? contentType,
     Map<String, String>? headers,
     Map<String, dynamic>? queryParameters,
+    DateTime? dateTime,
   }) =>
       presignedPutUrl(
         bucket: bucket,
@@ -515,6 +522,7 @@ class S3Storage {
         contentType: contentType,
         headers: headers,
         queryParameters: queryParameters,
+        dateTime: dateTime,
       );
 
   // ===========================================================================
@@ -563,6 +571,11 @@ class S3Storage {
     List<int>? bytes,
     int? contentLength,
   }) async {
+    if (partNumber < 1 || partNumber > 10000) {
+      throw S3ConfigException(
+        'Multipart partNumber must be between 1 and 10000, got $partNumber.',
+      );
+    }
     final cleanBucket = _resolveBucket(bucket);
     final cleanKey = SafeKeyValidator.normalizeKey(key);
 

@@ -2,6 +2,8 @@ import 'package:khadem/src/application/khadem.dart';
 
 import '../../../contracts/http/middleware_contract.dart';
 import '../../routing/router.dart';
+import '../middleware/middleware_pipeline.dart';
+import 'core/static_handler.dart';
 import 'server_lifecycle.dart';
 import 'server_middleware.dart';
 import 'server_static.dart';
@@ -119,6 +121,15 @@ class Server {
       });
     }
   }
+
+  /// The internal router holding registered application routes.
+  Router get router => _router;
+
+  /// The global middleware pipeline executed on every request.
+  MiddlewarePipeline get globalMiddleware => _serverMiddleware.pipeline;
+
+  /// Configured static asset handler, if any.
+  ServerStaticHandler? get staticHandler => _staticHandler.staticHandler;
 
   /// Bound port once started, or `null` when stopped.
   int? get port => _serverLifecycle.port;

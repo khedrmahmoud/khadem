@@ -125,7 +125,9 @@ class S3HttpClient {
       unawaited(
         streamedRequest.sink
             .addStream(request.bodyStream!)
-            .then((_) => streamedRequest.sink.close()),
+            .catchError((Object error, StackTrace stackTrace) {
+          streamedRequest.sink.addError(error, stackTrace);
+        }).whenComplete(streamedRequest.sink.close),
       );
     } else {
       unawaited(streamedRequest.sink.close());

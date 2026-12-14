@@ -72,5 +72,49 @@ void main() {
         throwsA(isA<S3ConfigException>()),
       );
     });
+
+    test(
+        'uses RFC 3986 percent encoding (%20, not +) in presigned query parameters',
+        () {
+      final fixedTime = DateTime.utc(2026, 3, 15, 10, 30);
+      final url = storage.presignedGetUrl(
+        key: 'invoices/March 2026.pdf',
+        expiresIn: const Duration(minutes: 5),
+        dateTime: fixedTime,
+        queryParameters: {
+          'response-content-disposition':
+              'attachment; filename="March Report 2026.pdf"',
+        },
+      );
+
+      final rawQuery = url.query;
+      expect(rawQuery, isNot(contains('+')));
+      expect(rawQuery, contains('March%20Report%202026.pdf'));
+      expect(url.path, equals('/invoices/March%202026.pdf'));
+      expect(url.toString(), isNot(contains('%2520')));
+      expect(url.queryParameters['X-Amz-Date'], equals('20260315T103000Z'));
+    });
+
+    test('includes X-Amz-Security-Token when session token is configured', () {
+      final tempStorage = S3Storage(
+        endpoint: 'http://localhost:9000',
+        region: 'us-east-1',
+        accessKey: 'TEMPACCESSKEY',
+        secretKey: 'TEMPSECRETKEY',
+        sessionToken: 'FwoGZXIvYXdzEBYaDTokenValue',
+        bucket: 'uploads',
+        allowHttp: true,
+      );
+
+      final uri = tempStorage.presignedPutUrl(
+        key: 'assets/photo.webp',
+        contentType: 'image/webp',
+        dateTime: DateTime.utc(2026, 1, 2, 3, 4, 5),
+      );
+
+      expect(uri.queryParameters['X-Amz-Security-Token'],
+          equals('FwoGZXIvYXdzEBYaDTokenValue'));
+      expect(uri.path, equals('/uploads/assets/photo.webp'));
+    });
   });
 }

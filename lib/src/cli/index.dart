@@ -34,10 +34,12 @@ export 'commands/creators/make_view_command.dart';
 // 📦 Db_seed_command.dart
 // ========================
 export 'commands/db_seed_command.dart';
+export 'commands/doctor_command.dart';
 // ========================
 // 📦 New_command.dart
 // ========================
 export 'commands/new_command.dart';
+export 'commands/security_audit_command.dart';
 // ========================
 // 📦 Serve_command.dart
 // ========================
@@ -50,6 +52,7 @@ export 'commands/storage_link_command.dart';
 // 📦 Version_command.dart
 // ========================
 export 'commands/version_command.dart';
+export 'diagnostics/doctor_service.dart';
 // ========================
 // 📦 Cli_naming.dart
 // ========================

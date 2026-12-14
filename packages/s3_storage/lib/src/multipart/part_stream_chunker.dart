@@ -16,7 +16,15 @@ class PartStreamChunker {
   /// Chunks [source] into a stream of byte arrays.
   ///
   /// Every yielded chunk (except possibly the last one) will contain at least [minPartSize] bytes.
+  /// Throws [RangeError] if [minPartSize] is not strictly positive.
   Stream<Uint8List> chunk(Stream<List<int>> source) async* {
+    if (minPartSize <= 0) {
+      throw RangeError.value(
+        minPartSize,
+        'minPartSize',
+        'minPartSize must be greater than zero.',
+      );
+    }
     var builder = BytesBuilder(copy: false);
 
     await for (final data in source) {

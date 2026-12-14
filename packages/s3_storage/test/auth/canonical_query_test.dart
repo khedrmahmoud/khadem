@@ -96,5 +96,15 @@ void main() {
             '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'),
       );
     });
+
+    test('buildCanonicalUriFromUriPath avoids double percent-encoding Uri.path',
+        () {
+      final uri = Uri(path: '/invoices/March 2026.pdf');
+      expect(uri.path, equals('/invoices/March%202026.pdf'));
+      expect(
+        CanonicalRequest.buildCanonicalUriFromUriPath(uri.path),
+        equals('/invoices/March%202026.pdf'),
+      );
+    });
   });
 }

@@ -7,7 +7,7 @@ void main() {
     late JsonLogFormatter formatter;
 
     setUp(() {
-      formatter = JsonLogFormatter();
+      formatter = const JsonLogFormatter();
     });
 
     test('should format basic message', () {
