@@ -22,11 +22,11 @@ class KhademPackageMetadata {
 class KhademPackageMetadataLoader {
   /// Compile-time fallback constants used only when package metadata cannot be
   /// resolved from package URIs or the filesystem (e.g., standalone AOT builds).
-  static const String fallbackVersion = '2.3.0';
+  static const String fallbackVersion = '2.4.0';
   static const String fallbackSdkConstraint = '>=3.10.0 <4.0.0';
   static const String fallbackDocumentation =
       'https://khadem-framework.github.io/khadem-docs/';
-  static const String fallbackReleaseDate = '2026-12-03';
+  static const String fallbackReleaseDate = '2026-12-14';
 
   static KhademPackageMetadata? _cached;
 

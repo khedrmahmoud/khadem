@@ -3,7 +3,7 @@
 </div>
 
 <div align="center">
-  <img src="https://img.shields.io/badge/version-2.3.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-2.4.0-blue" alt="Version">
   <img src="https://img.shields.io/badge/dart-%3E%3D3.10.0-blue" alt="Dart">
   <img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License">
 </div>
@@ -42,11 +42,12 @@ Khadem is a comprehensive backend framework built with Dart, designed for develo
 - 🛡️ **Middleware System**: Compression (`gzip`/`deflate`), CSRF, CORS, trusted proxies, distributed rate limiting, and security headers
 - ✅ **Input Validation**: Comprehensive validation rules with RFC 7807 Problem Details errors
 
-### Production Ready
+### Production Ready & Observability
 - 🔒 **TLS & Rolling Restarts**: Native TLS/ALPN (`TlsConfig`), graceful request draining, and zero-downtime `ServerCluster` restarts
-- 📈 **Caching**: Multiple caching drivers (Redis, file, memory-based)
-- ⏰ **Task Scheduling**: Background job scheduling and processing
-- 📝 **Logging**: Structured logging with multiple output formats
+- 🔭 **Observability & Telemetry**: OpenTelemetry (`OTLP/HTTP`) tracing, `X-Request-Id` JSON correlation logs, Prometheus `/metrics`, and Kubernetes `/health` probes (`package:khadem/observability.dart`)
+- 🧪 **First-Party Testing Harness**: Portless in-memory `TestClient`, fluent `TestResponse` assertions, and `DatabaseTestTransaction` rollback isolation (`package:khadem/testing.dart`)
+- 🩺 **Project Diagnostics & Cloud Storage**: `khadem doctor` diagnostics (`--json`, `--check-connections`) and hardened `packages/s3_storage`
+- 📈 **Caching & Scheduling**: Redis, file, memory caching drivers and background task scheduling
 
 ---
 

@@ -1,3 +1,17 @@
+## [2.4.0] - 2026-12-14
+
+### Added
+- **Observability & OpenTelemetry (`package:khadem/observability.dart`)**: Added `TracingManager` with W3C `traceparent` propagation and `OtlpHttpSpanExporter` (`OTLP/HTTP` JSON export), `CorrelationContext` (`X-Request-Id`), `MetricsRegistry` with Prometheus exposition (`/metrics`), Kubernetes health probes (`/health`, `/health/live`, `/health/ready`) via `HealthCheckRegistry` and `ObservabilityRouter`, plus `RequestIdMiddleware`, `TracingMiddleware`, and `MetricsMiddleware`.
+- **Context-Aware Structured JSON Logging**: Upgraded `JsonLogFormatter` to emit structured JSON using `JsonEncoder` and automatically inject active `CorrelationContext` fields (`request_id`, `trace_id`, `span_id`).
+- **First-Party Portless Testing Harness (`package:khadem/testing.dart`)**: Added `TestClient` (`TestClient.fromServer`, `TestClient.routes`), fluent `TestResponse` assertions, full in-memory HTTP primitives (`InMemoryHttpRequest`, `InMemoryHttpResponse`, `InMemoryHttpHeaders`, `InMemoryHttpSession`) without binding TCP sockets, and `DatabaseTestTransaction` with automatic transaction rollback and in-memory SQLite test isolation.
+- **Environment & Project Diagnostics (`khadem doctor`)**: Added `DoctorService` (`DoctorReport`, `DoctorCheckResult`) and `DoctorCommand` (`--path`, `--env-file`, `--check-connections`, `--strict`, `--json`) to verify Dart SDK compatibility, `pubspec.yaml`, `config/` presence, `storage/` write permissions, `SecurityAuditService` compliance, and live SQLite/DB/Redis connectivity probes.
+
+### Changed
+- **Server Pipeline Introspection**: Exposed `router`, `globalMiddleware`, and `staticHandler` getters on `Server` to enable portless in-memory execution via `TestClient.fromServer`.
+
+### Fixed
+- **`packages/s3_storage` Presigned URL & Streaming Hardening**: Fixed `AwsSignatureV4.presignUri` to emit strict RFC 3986 percent-encoding (`%20` instead of `+`) matching canonical signatures, introduced `CanonicalRequest.buildCanonicalUriFromUriPath` to avoid double percent-encoding keys containing spaces/reserved characters, forwarded `dateTime` to presigned helpers, validated multipart `partNumber` (`1..10000`) and `PartStreamChunker` positive `minPartSize`, and propagated `bodyStream` errors safely in `S3HttpClient`.
+
 ## [2.3.0] - 2026-12-03
 
 ### Added
